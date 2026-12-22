@@ -28,9 +28,10 @@ export function toRestaurantView(r: RestaurantRow, profile: ProfileRow): Restaur
   };
 }
 
-export function toDishView(d: DishRow, r: RestaurantRow, travel: number, rules: FoodRules): DishView {
+export function toDishView(d: DishRow, r: RestaurantRow, profile: ProfileRow, rules: FoodRules): DishView {
   const blocked = checkDish(d, rules).map((v) => v.message);
   if (!r.isOpen) blocked.push(`${r.name} is closed.`);
+  if (r.city !== profile.city) blocked.push(`${r.name} is in ${r.city} and does not deliver to ${profile.city}.`);
   return {
     dish_id: d.id,
     name: d.name,
@@ -41,7 +42,7 @@ export function toDishView(d: DishRow, r: RestaurantRow, travel: number, rules: 
     allergens: effectiveAllergens(d),
     rating: d.rating,
     prep_minutes: d.prepMinutes,
-    eta_minutes: d.prepMinutes + travel,
+    eta_minutes: d.prepMinutes + travelMinutes(r, profile),
     orderable: blocked.length === 0,
     blocked_reasons: blocked,
   };

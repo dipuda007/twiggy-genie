@@ -17,22 +17,24 @@ const NOTES: Record<OrderStatus, string> = {
 };
 
 /** Records every status change that has become due. This is the simulator's write side. */
-async function advance(db: Db, order: OrderRow, now = new Date()): Promise<OrderRow> {
-  const due = dueTransitions(order, now);
+async function advance(db: Db, order: OrderRow): Promise<OrderRow> {
+  const due = dueTransitions(order, new Date());
   const latest = due.at(-1);
   if (!latest) return order;
-  // Matching on the old status means a cancel that got there first wins.
-  const [updated] = await db
-    .update(orders)
-    .set({ status: latest.status })
-    .where(and(eq(orders.id, order.id), eq(orders.status, order.status)))
-    .returning();
-  if (!updated) {
-    const [fresh] = await db.select().from(orders).where(eq(orders.id, order.id));
-    return fresh ?? order;
-  }
-  await db.insert(orderEvents).values(due.map((t) => ({ orderId: order.id, ...t }))).onConflictDoNothing();
-  return updated;
+  return db.transaction(async (tx) => {
+    // Matching on the old status means a cancel that got there first wins.
+    const [updated] = await tx
+      .update(orders)
+      .set({ status: latest.status })
+      .where(and(eq(orders.id, order.id), eq(orders.status, order.status)))
+      .returning();
+    if (!updated) {
+      const [fresh] = await tx.select().from(orders).where(eq(orders.id, order.id));
+      return fresh ?? order;
+    }
+    await tx.insert(orderEvents).values(due.map((t) => ({ orderId: order.id, ...t }))).onConflictDoNothing();
+    return updated;
+  });
 }
 
 async function toViews(db: Db, rows: OrderRow[]): Promise<OrderView[]> {

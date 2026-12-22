@@ -13,8 +13,7 @@ CREATE TABLE "carts" (
 	"restaurant_id" text,
 	"extra_diet" text,
 	"extra_allergens" jsonb DEFAULT '[]'::jsonb NOT NULL,
-	"extra_max_total" integer,
-	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
+	"extra_max_total" integer
 );
 --> statement-breakpoint
 ALTER TABLE "carts" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
@@ -22,7 +21,6 @@ CREATE TABLE "confirmations" (
 	"id" text PRIMARY KEY NOT NULL,
 	"user_id" text NOT NULL,
 	"fingerprint" text NOT NULL,
-	"total" integer NOT NULL,
 	"step" integer DEFAULT 1 NOT NULL,
 	"reasons" jsonb DEFAULT '[]'::jsonb NOT NULL,
 	"status" text DEFAULT 'pending' NOT NULL,
@@ -60,6 +58,7 @@ CREATE TABLE "messages" (
 	"role" text NOT NULL,
 	"content" text NOT NULL,
 	"trace" jsonb DEFAULT '[]'::jsonb NOT NULL,
+	"engine" text,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL
 );
 --> statement-breakpoint
@@ -139,7 +138,7 @@ CREATE TABLE "users" (
 	"email" text NOT NULL,
 	"name" text NOT NULL,
 	"password_hash" text,
-	"is_eval" boolean DEFAULT false NOT NULL,
+	"is_guest" boolean DEFAULT false NOT NULL,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "users_email_unique" UNIQUE("email")
 );

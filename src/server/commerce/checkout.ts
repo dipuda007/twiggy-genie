@@ -17,7 +17,7 @@ export const CONFIRMATION_TTL_MS = 10 * 60_000;
 function fingerprint(cart: LoadedCart): string {
   const lines = cart.lines.map((l) => [l.dish.id, l.quantity, l.dish.price]).sort();
   return createHash("sha256")
-    .update(JSON.stringify([cart.row.restaurantId, lines, fullAddress(cart.profile)]))
+    .update(JSON.stringify([cart.row.restaurantId, lines, fullAddress(cart.profile), cart.budget]))
     .digest("hex");
 }
 
@@ -37,7 +37,7 @@ async function issueConfirmation(tx: Db, cart: LoadedCart, step: 1 | 2, reasons:
   const expiresAt = new Date(Date.now() + CONFIRMATION_TTL_MS);
   await tx
     .insert(confirmations)
-    .values({ id, userId, fingerprint: fingerprint(cart), total: cart.total, step, reasons, expiresAt });
+    .values({ id, userId, fingerprint: fingerprint(cart), step, reasons, expiresAt });
   return { id, expiresAt };
 }
 
@@ -90,20 +90,20 @@ export async function placeOrder(db: Db, userId: string, confirmationId: string)
       .where(and(eq(confirmations.id, confirmationId), eq(confirmations.userId, userId)));
 
     if (!confirmation || confirmation.status === "superseded") {
-      throw new DomainError("CONFIRMATION_INVALID", "Not placed. This confirmation id is not valid. Call preview_order again.");
+      throw new DomainError("CONFIRMATION_INVALID", "Not placed. This confirmation is not valid any more. A new preview is needed.");
     }
     if (confirmation.status === "used") {
-      throw new DomainError("CONFIRMATION_USED", "Not placed. This confirmation id was already used for an order.", {
+      throw new DomainError("CONFIRMATION_USED", "Not placed. This confirmation was already used for an order.", {
         order_id: confirmation.orderId,
       });
     }
     if (confirmation.expiresAt.getTime() <= Date.now()) {
-      throw new DomainError("CONFIRMATION_EXPIRED", "Not placed. This confirmation id has expired. Call preview_order again.");
+      throw new DomainError("CONFIRMATION_EXPIRED", "Not placed. This confirmation has expired. A new preview is needed.");
     }
 
     const cart = await loadCart(tx, userId);
     if (fingerprint(cart) !== confirmation.fingerprint) {
-      throw new DomainError("CART_CHANGED", "Not placed. The order changed after the preview. Call preview_order again.");
+      throw new DomainError("CART_CHANGED", "Not placed. The order changed after the preview, so a new preview is needed.");
     }
     assertOrderable(cart);
 

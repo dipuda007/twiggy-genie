@@ -8,7 +8,7 @@ const STOPWORDS = new Set(
   ).split(" "),
 );
 
-const SYNONYMS: Record<string, string> = {
+const SYNONYMS = new Map(Object.entries({
   biriyani: "biryani",
   briyani: "biryani",
   dessert: "desserts",
@@ -21,29 +21,28 @@ const SYNONYMS: Record<string, string> = {
   chawal: "rice",
   noodle: "noodles",
   dosai: "dosa",
-  roll: "roll",
   vegetable: "veg",
   veggie: "veg",
   vegetarian: "veg",
-};
+}));
 
 function stem(word: string): string {
-  const direct = SYNONYMS[word];
+  const direct = SYNONYMS.get(word);
   if (direct) return direct;
   const singular = word.length > 3 && word.endsWith("s") ? word.slice(0, -1) : word;
-  return SYNONYMS[singular] ?? singular;
+  return SYNONYMS.get(singular) ?? singular;
 }
 
 export function words(text: string): string[] {
   return text
     .toLowerCase()
     .split(/[^a-z0-9]+/)
-    .filter(Boolean)
+    .filter((w) => w && !STOPWORDS.has(w))
     .map(stem);
 }
 
 export function queryWords(query: string): string[] {
-  return [...new Set(words(query).filter((w) => !STOPWORDS.has(w)))];
+  return [...new Set(words(query))];
 }
 
 /** Share of the query words found in the text, 0 to 1. */

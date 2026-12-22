@@ -1,5 +1,5 @@
 {
-  "id": "e4ac610c-bb00-49e4-b7c7-a6969ed68ec5",
+  "id": "6b397db4-9053-472b-b214-6df4ff4d5fd5",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "version": "7",
   "dialect": "postgresql",
@@ -116,13 +116,6 @@
           "type": "integer",
           "primaryKey": false,
           "notNull": false
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
         }
       },
       "indexes": {},
@@ -179,12 +172,6 @@
         "fingerprint": {
           "name": "fingerprint",
           "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "total": {
-          "name": "total",
-          "type": "integer",
           "primaryKey": false,
           "notNull": true
         },
@@ -508,6 +495,12 @@
           "primaryKey": false,
           "notNull": true,
           "default": "'[]'::jsonb"
+        },
+        "engine": {
+          "name": "engine",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
         },
         "created_at": {
           "name": "created_at",
@@ -1101,8 +1094,8 @@
           "primaryKey": false,
           "notNull": false
         },
-        "is_eval": {
-          "name": "is_eval",
+        "is_guest": {
+          "name": "is_guest",
           "type": "boolean",
           "primaryKey": false,
           "notNull": true,

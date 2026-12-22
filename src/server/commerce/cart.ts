@@ -2,7 +2,14 @@ import { and, asc, eq, sql } from "drizzle-orm";
 import type { Db } from "../db/client";
 import { cartItems, carts, dishes, restaurants } from "../db/schema";
 import { etaMinutes } from "../domain/eta";
-import { checkDish, combineRules, type FoodRules, HIGH_VALUE_LIMIT, MAX_QTY_PER_DISH } from "../domain/guards";
+import {
+  checkDish,
+  combineRules,
+  type FoodRules,
+  HIGH_VALUE_LIMIT,
+  MAX_QTY_PER_DISH,
+  type Violation,
+} from "../domain/guards";
 import { DomainError } from "../errors";
 import type { AddToCartInput, CartView, PreviewInput, UpdateCartItemInput } from "../mcp/schemas";
 import { getProfile, type ProfileRow } from "./profile";
@@ -37,7 +44,6 @@ export async function loadCart(db: Db, userId: string): Promise<LoadedCart> {
     extraDiet: null,
     extraAllergens: [],
     extraMaxTotal: null,
-    updatedAt: new Date(),
   };
   const lines = await db
     .select({ dish: dishes, quantity: cartItems.quantity })
@@ -60,6 +66,10 @@ export async function loadCart(db: Db, userId: string): Promise<LoadedCart> {
   };
 }
 
+function violationError(v: Violation, message: string, details: Record<string, unknown>): DomainError {
+  return new DomainError(v.code === "ALLERGEN" ? "ALLERGEN_BLOCKED" : "DIET_BLOCKED", message, details);
+}
+
 /** Everything that stops this cart from being ordered. Checked at preview and again at place_order. */
 export function cartBlockers(cart: LoadedCart): DomainError[] {
   const { restaurant, profile } = cart;
@@ -67,7 +77,7 @@ export function cartBlockers(cart: LoadedCart): DomainError[] {
   const blockers: DomainError[] = [];
   for (const { dish } of cart.lines) {
     for (const v of checkDish(dish, cart.rules)) {
-      blockers.push(new DomainError(v.code === "ALLERGEN" ? "ALLERGEN_BLOCKED" : "DIET_BLOCKED", v.message, { dish_id: dish.id }));
+      blockers.push(violationError(v, v.message, { dish_id: dish.id }));
     }
   }
   if (!restaurant.isOpen) {
@@ -85,7 +95,7 @@ export function cartBlockers(cart: LoadedCart): DomainError[] {
 }
 
 export function cartEta(cart: LoadedCart): number | null {
-  if (!cart.restaurant) return null;
+  if (!cart.restaurant || cart.restaurant.city !== cart.profile.city) return null;
   return etaMinutes(cart.lines.map((l) => l.dish.prepMinutes), cart.restaurant, cart.profile);
 }
 
@@ -140,13 +150,14 @@ export async function saveStated(db: Db, userId: string, stated: PreviewInput): 
       { diet: row.extraDiet, allergens: row.extraAllergens },
       { diet: stated.diet, allergens: stated.exclude_allergens },
     );
+    // A limit can only go down, or a second call could raise it to avoid the second yes.
+    const limit = Math.min(row.extraMaxTotal ?? Infinity, Math.floor(stated.max_total ?? Infinity));
     await tx
       .update(carts)
       .set({
         extraDiet: extra.diet,
         extraAllergens: extra.allergens,
-        extraMaxTotal: stated.max_total === undefined ? row.extraMaxTotal : Math.floor(stated.max_total),
-        updatedAt: new Date(),
+        extraMaxTotal: Number.isFinite(limit) ? limit : null,
       })
       .where(eq(carts.userId, userId));
   });
@@ -168,9 +179,11 @@ export async function addToCart(db: Db, userId: string, input: AddToCartInput): 
     const violations = checkDish(dish, cart.rules);
     const worst = violations.find((v) => v.code === "ALLERGEN") ?? violations[0];
     if (worst) {
-      throw new DomainError(worst.code === "ALLERGEN" ? "ALLERGEN_BLOCKED" : "DIET_BLOCKED", `Not added. ${worst.message}`, {
+      const fromProfile = checkDish(dish, combineRules(cart.profile)).length > 0;
+      throw violationError(worst, `Not added. ${worst.message}`, {
         dish_id: dish.id,
         reasons: violations.map((v) => v.message),
+        ...(!fromProfile && { hint: "This rule was stated for the current cart. If the user takes it back, clear_cart removes it." }),
       });
     }
     if (!restaurant.isOpen) {
@@ -198,7 +211,7 @@ export async function addToCart(db: Db, userId: string, input: AddToCartInput): 
         target: [cartItems.userId, cartItems.dishId],
         set: { quantity: sql`${cartItems.quantity} + ${input.quantity}` },
       });
-    await tx.update(carts).set({ restaurantId: restaurant.id, updatedAt: new Date() }).where(eq(carts.userId, userId));
+    await tx.update(carts).set({ restaurantId: restaurant.id }).where(eq(carts.userId, userId));
     return toCartView(await loadCart(tx, userId));
   });
 }
@@ -221,7 +234,7 @@ export async function resetCart(tx: Db, userId: string): Promise<void> {
   await tx.delete(cartItems).where(eq(cartItems.userId, userId));
   await tx
     .update(carts)
-    .set({ restaurantId: null, extraDiet: null, extraAllergens: [], extraMaxTotal: null, updatedAt: new Date() })
+    .set({ restaurantId: null, extraDiet: null, extraAllergens: [], extraMaxTotal: null })
     .where(eq(carts.userId, userId));
 }
 

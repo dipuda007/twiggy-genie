@@ -1,6 +1,6 @@
 import { eq } from "drizzle-orm";
 import { issueToken } from "@/server/auth/tokens";
-import { createEvalUser, evalProfileInput } from "@/server/commerce/profile";
+import { createGuest, evalProfileInput } from "@/server/commerce/profile";
 import { type Db, getDb } from "@/server/db/client";
 import { restaurants } from "@/server/db/schema";
 import { DomainError } from "@/server/errors";
@@ -15,7 +15,7 @@ export interface TestProfile {
 
 export async function newUser(profile: TestProfile = {}): Promise<{ db: Db; userId: string }> {
   const db = await getDb();
-  const userId = await createEvalUser(db, evalProfileInput.parse({ diet: "nonveg", ...profile }));
+  const userId = await createGuest(db, "Test user", evalProfileInput.parse({ diet: "nonveg", ...profile }));
   return { db, userId };
 }
 

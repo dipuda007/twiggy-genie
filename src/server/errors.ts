@@ -12,6 +12,9 @@ export class DomainError extends Error {
   }
 }
 
+/** Postgres codes for values it cannot store: a null byte, bad text for a type, a number out of range. */
+const BAD_VALUE = ["22021", "22P02", "22003"];
+
 const HTTP_STATUS: Partial<Record<ErrorCode, number>> = {
   UNAUTHORIZED: 401,
   NOT_FOUND: 404,
@@ -25,10 +28,15 @@ export function toDomainError(error: unknown): DomainError {
   if (error instanceof DomainError) return error;
   if (error instanceof ZodError) {
     const first = error.issues[0];
-    const where = first?.path.join(".");
-    return new DomainError("INVALID_INPUT", `${where ? `${where}: ` : ""}${first?.message ?? "Invalid input"}`);
+    const field = first?.path.join(".") ?? "";
+    const reason = first?.message ?? "Invalid input";
+    return new DomainError("INVALID_INPUT", field ? `${field}: ${reason}` : reason, { field, reason });
   }
   if (error instanceof SyntaxError) return new DomainError("INVALID_INPUT", "The request body is not valid JSON.");
+  const cause = (error as { cause?: { code?: string } } | null)?.cause;
+  if (cause?.code && BAD_VALUE.includes(cause.code)) {
+    return new DomainError("INVALID_INPUT", "A value contains characters or numbers we cannot store.");
+  }
   console.error(error);
   return new DomainError("INTERNAL", "Something went wrong on our side. Please try again.");
 }
@@ -37,7 +45,12 @@ export function errorBody(error: DomainError) {
   return { error: { code: error.code, message: error.message, ...(error.details && { details: error.details }) } };
 }
 
+/** Everything else is a request that conflicts with the state of the cart or order. */
+export function httpStatus(error: DomainError): number {
+  return HTTP_STATUS[error.code] ?? 409;
+}
+
 export function errorResponse(error: unknown): Response {
   const known = toDomainError(error);
-  return Response.json(errorBody(known), { status: HTTP_STATUS[known.code] ?? 409 });
+  return Response.json(errorBody(known), { status: httpStatus(known) });
 }

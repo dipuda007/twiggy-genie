@@ -26,9 +26,10 @@ export const users = pgTable("users", {
   id: text("id").primaryKey(),
   email: text("email").notNull().unique(),
   name: text("name").notNull(),
-  /** Null for users made by /api/eval/token: they can only use a bearer token. */
+  /** Null for guests, who cannot log in again. */
   passwordHash: text("password_hash"),
-  isEval: boolean("is_eval").notNull().default(false),
+  /** Made by /api/eval/token or the demo button. Lets us tell throwaway accounts from real ones. */
+  isGuest: boolean("is_guest").notNull().default(false),
   createdAt: createdAt(),
 }).enableRLS();
 
@@ -103,7 +104,6 @@ export const carts = pgTable("carts", {
   extraDiet: text("extra_diet").$type<Diet>(),
   extraAllergens: jsonb("extra_allergens").$type<string[]>().notNull().default([]),
   extraMaxTotal: integer("extra_max_total"),
-  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 }).enableRLS();
 
 export const cartItems = pgTable(
@@ -165,7 +165,6 @@ export const confirmations = pgTable(
     id: text("id").primaryKey(),
     userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
     fingerprint: text("fingerprint").notNull(),
-    total: integer("total").notNull(),
     /** 1 for the first yes, 2 for the repeat yes on large or over-budget orders. */
     step: integer("step").notNull().default(1),
     reasons: jsonb("reasons").$type<SecondConfirmationReason[]>().notNull().default([]),
@@ -202,6 +201,8 @@ export const messages = pgTable(
     content: text("content").notNull(),
     /** Tool calls made while writing this message, for the visible trace. */
     trace: jsonb("trace").$type<unknown[]>().notNull().default([]),
+    /** What wrote an assistant message: a model name, or "rules". */
+    engine: text("engine"),
     createdAt: createdAt(),
   },
   (t) => [index("messages_conversation_idx").on(t.conversationId, t.createdAt)],
