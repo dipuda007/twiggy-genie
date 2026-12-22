@@ -50,18 +50,18 @@ export const AREAS: Record<City, readonly [Area, ...Area[]]> = {
   ],
 };
 
-const ALIASES: Record<string, City> = {
+const ALIASES = new Map<string, City>(Object.entries({
   bangalore: "Bengaluru",
   bombay: "Mumbai",
   "new delhi": "Delhi",
   madras: "Chennai",
   poona: "Pune",
-};
+} as const));
 
 /** Case-insensitive city lookup with the common older names. */
 export function parseCity(raw: string): City | null {
   const key = raw.trim().toLowerCase();
-  return CITIES.find((c) => c.toLowerCase() === key) ?? ALIASES[key] ?? null;
+  return CITIES.find((c) => c.toLowerCase() === key) ?? ALIASES.get(key) ?? null;
 }
 
 export function findArea(city: City, name: string): Area | null {

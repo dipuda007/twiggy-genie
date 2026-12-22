@@ -28,6 +28,14 @@ export interface Violation {
   message: string;
 }
 
+/** Reads the ways people and test scripts write a diet. Null when it is none of ours. */
+export function parseDiet(raw: string): Diet | null {
+  const key = raw.toLowerCase().replace(/[^a-z]/g, "");
+  if (key === "vegetarian") return "veg";
+  if (key === "nonvegetarian") return "nonveg";
+  return DIETS.find((d) => d === key) ?? null;
+}
+
 export function dietAllows(diet: Diet, dish: Pick<GuardDish, "vegType" | "jainFriendly">): boolean {
   switch (diet) {
     case "jain":
@@ -57,20 +65,20 @@ export function combineRules(
   };
 }
 
-/** The single check used by search, menu, cart, preview and place_order. */
+/** The single check used by search, menu, cart, preview and place_order. Users and models both read the messages. */
 export function checkDish(dish: GuardDish, rules: FoodRules): Violation[] {
   const violations: Violation[] = [];
   const hits = effectiveAllergens(dish).filter((a) => rules.allergens.includes(a));
   if (hits.length > 0) {
     violations.push({
       code: "ALLERGEN",
-      message: `${dish.name} contains ${hits.join(", ")}, which this user must avoid.`,
+      message: `${dish.name} contains ${hits.join(", ")}, which this order must avoid.`,
     });
   }
   if (!dietAllows(rules.diet, dish)) {
     const why =
       dish.vegType === "nonveg" ? "is non-vegetarian" : dish.vegType === "egg" ? "contains egg" : "is not Jain-friendly";
-    violations.push({ code: "DIET", message: `${dish.name} ${why}, which breaks the user's ${rules.diet} diet.` });
+    violations.push({ code: "DIET", message: `${dish.name} ${why}, which does not fit the ${rules.diet} diet set for this order.` });
   }
   return violations;
 }

@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { effectiveAllergens, normalizeAllergens, unverifiableAllergens } from "@/server/domain/allergens";
+import { effectiveAllergens, KNOWN_ALLERGENS, normalizeAllergens, unverifiableAllergens } from "@/server/domain/allergens";
 import { AREAS, CITIES, parseCity } from "@/server/domain/cities";
 import { etaMinutes, haversineKm, travelMinutes } from "@/server/domain/eta";
 import { checkDish, combineRules, dietAllows, secondConfirmationReasons } from "@/server/domain/guards";
@@ -16,6 +16,35 @@ describe("allergens", () => {
   it("maps everyday words to dataset labels", () => {
     expect(normalizeAllergens(["Peanuts", "milk", "Tree Nuts", "prawns"])).toEqual(["dairy", "peanut", "shellfish", "tree_nut"]);
     expect(normalizeAllergens(["nuts"])).toEqual(["peanut", "tree_nut"]);
+  });
+
+  it.each([
+    ["peanut allergy", ["peanut"]],
+    ["peanut butter", ["peanut"]],
+    ["no peanuts", ["peanut"]],
+    ["peanuts and cashews", ["peanut", "tree_nut"]],
+    ["peanut/tree nut", ["peanut", "tree_nut"]],
+    ["ground nuts", ["peanut"]],
+    ["nut allergy", ["peanut", "tree_nut"]],
+    ["cashew nuts", ["tree_nut"]],
+    ["dairy products", ["dairy"]],
+    ["lactose intolerant", ["dairy"]],
+    ["wheat flour", ["gluten"]],
+    ["gluten-free", ["gluten"]],
+    ["soy sauce", ["soy"]],
+    ["egg whites", ["egg"]],
+    ["sea food", ["fish", "shellfish"]],
+    ["मूंगफली", ["peanut"]],
+    ["sesame allergy", ["sesame"]],
+    ["peanut and sesame", ["peanut", "sesame"]],
+    ["no known allergies", []],
+    ["constructor", ["constructor"]],
+  ])("reads %j", (text, expected) => {
+    expect(normalizeAllergens([text])).toEqual(expected);
+  });
+
+  it("keeps its own labels unchanged", () => {
+    for (const label of KNOWN_ALLERGENS) expect(normalizeAllergens([label])).toEqual([label]);
   });
 
   it("keeps an unknown allergen and reports that it cannot be checked", () => {
