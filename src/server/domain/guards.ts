@@ -9,7 +9,7 @@ export type VegType = "veg" | "egg" | "nonveg";
 export const HIGH_VALUE_LIMIT = 2000;
 export const MAX_QTY_PER_DISH = 20;
 
-export interface GuardDish {
+interface GuardDish {
   id: string;
   name: string;
   vegType: VegType;

@@ -11,7 +11,7 @@ import { getOrder } from "./orders";
 import { fullAddress } from "./profile";
 import { rupees } from "./views";
 
-export const CONFIRMATION_TTL_MS = 10 * 60_000;
+const CONFIRMATION_TTL_MS = 10 * 60_000;
 
 /** Hash of exactly what the user agreed to. Any change to it makes the confirmation useless. */
 function fingerprint(cart: LoadedCart): string {

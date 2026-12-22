@@ -4,7 +4,7 @@ import type { Db } from "../db/client";
 import { tokens, users } from "../db/schema";
 import { newId } from "../ids";
 
-export type TokenKind = "session" | "mcp";
+type TokenKind = "session" | "mcp";
 const LIFETIME_DAYS: Record<TokenKind, number> = { session: 14, mcp: 60 };
 
 export interface AuthedUser {

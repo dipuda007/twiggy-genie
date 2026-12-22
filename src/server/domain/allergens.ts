@@ -9,7 +9,7 @@
 
 /** `fish` is not labelled in the dataset, so it is inferred from dish names. */
 export const KNOWN_ALLERGENS = ["peanut", "tree_nut", "dairy", "gluten", "soy", "egg", "shellfish", "fish"] as const;
-type KnownAllergen = (typeof KNOWN_ALLERGENS)[number];
+export type KnownAllergen = (typeof KNOWN_ALLERGENS)[number];
 
 /** Single words and joined pairs ("tree nut" is looked up as "treenut"). */
 const WORDS: Record<KnownAllergen, string> = {

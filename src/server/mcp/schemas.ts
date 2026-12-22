@@ -81,7 +81,7 @@ export const cancelOrderInput = z.object({ order_id: z.string().min(1).max(100) 
 
 /* ---------- outputs ---------- */
 
-export const dishView = z.object({
+const dishView = z.object({
   dish_id: z.string(),
   name: z.string(),
   price: z.number(),
@@ -96,7 +96,7 @@ export const dishView = z.object({
   blocked_reasons: z.array(z.string()),
 });
 
-export const restaurantView = z.object({
+const restaurantView = z.object({
   restaurant_id: z.string(),
   name: z.string(),
   cuisine: z.string(),
@@ -111,7 +111,7 @@ export const restaurantView = z.object({
   travel_minutes: z.number(),
 });
 
-export const rulesView = z.object({ diet, allergens: z.array(z.string()) });
+const rulesView = z.object({ diet, allergens: z.array(z.string()) });
 
 export const searchOutput = z.object({
   applied_rules: rulesView,
@@ -208,7 +208,7 @@ export const profileOutput = z.object({
  * Errors come back as a normal tool result with `isError: true` and this JSON as text.
  * SECOND_CONFIRMATION_REQUIRED carries a new `confirmation_id` in `details`.
  */
-export const ERROR_CODES = [
+const ERROR_CODES = [
   "ALLERGEN_BLOCKED",
   "DIET_BLOCKED",
   "RESTAURANT_CLOSED",

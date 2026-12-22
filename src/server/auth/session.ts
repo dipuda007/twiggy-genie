@@ -2,7 +2,7 @@ import { getDb } from "../db/client";
 import { DomainError } from "../errors";
 import { type AuthedUser, findTokenUser, issueToken } from "./tokens";
 
-export const SESSION_COOKIE = "twiggy_session";
+const SESSION_COOKIE = "twiggy_session";
 
 export function readSessionCookie(req: Request): string | null {
   const cookies = req.headers.get("cookie") ?? "";

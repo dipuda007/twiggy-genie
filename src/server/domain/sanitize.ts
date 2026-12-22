@@ -34,7 +34,7 @@ export function looksInjected(text: string): boolean {
   return SUSPICIOUS.some((p) => p.test(flat));
 }
 
-export interface SafeText {
+interface SafeText {
   text: string;
   removed: boolean;
 }
