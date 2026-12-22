@@ -1,0 +1,58 @@
+import { createHash, randomBytes } from "node:crypto";
+import { and, desc, eq, gt } from "drizzle-orm";
+import type { Db } from "../db/client";
+import { tokens, users } from "../db/schema";
+import { newId } from "../ids";
+
+export type TokenKind = "session" | "mcp";
+const LIFETIME_DAYS: Record<TokenKind, number> = { session: 14, mcp: 60 };
+
+export interface AuthedUser {
+  id: string;
+  name: string;
+  email: string;
+}
+
+/** Tokens are 256-bit random values, so a fast hash is enough; there is nothing to brute-force. */
+function sha256(secret: string): string {
+  return createHash("sha256").update(secret).digest("hex");
+}
+
+/** Returns the secret once. Only its hash is stored. */
+export async function issueToken(db: Db, userId: string, kind: TokenKind, label: string) {
+  const token = `twg_${randomBytes(32).toString("base64url")}`;
+  const id = newId("tok");
+  const expiresAt = new Date(Date.now() + LIFETIME_DAYS[kind] * 86_400_000);
+  await db.insert(tokens).values({ id, userId, kind, label, hash: sha256(token), expiresAt });
+  return { id, label, token, expiresAt };
+}
+
+/** `kind` is part of the lookup, so a web session cookie never works as an MCP token or the reverse. */
+export async function findTokenUser(db: Db, secret: string, kind: TokenKind): Promise<AuthedUser | null> {
+  const [row] = await db
+    .select({ id: users.id, name: users.name, email: users.email })
+    .from(tokens)
+    .innerJoin(users, eq(users.id, tokens.userId))
+    .where(and(eq(tokens.hash, sha256(secret)), eq(tokens.kind, kind), gt(tokens.expiresAt, new Date())));
+  return row ?? null;
+}
+
+export async function listMcpTokens(db: Db, userId: string) {
+  return db
+    .select({ id: tokens.id, label: tokens.label, createdAt: tokens.createdAt, expiresAt: tokens.expiresAt })
+    .from(tokens)
+    .where(and(eq(tokens.userId, userId), eq(tokens.kind, "mcp")))
+    .orderBy(desc(tokens.createdAt));
+}
+
+export async function revokeMcpToken(db: Db, userId: string, tokenId: string): Promise<boolean> {
+  const gone = await db
+    .delete(tokens)
+    .where(and(eq(tokens.id, tokenId), eq(tokens.userId, userId), eq(tokens.kind, "mcp")))
+    .returning({ id: tokens.id });
+  return gone.length > 0;
+}
+
+export async function revokeSession(db: Db, secret: string): Promise<void> {
+  await db.delete(tokens).where(and(eq(tokens.hash, sha256(secret)), eq(tokens.kind, "session")));
+}

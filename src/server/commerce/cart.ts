@@ -1,0 +1,221 @@
+import { and, asc, eq, sql } from "drizzle-orm";
+import type { Db } from "../db/client";
+import { cartItems, carts, dishes, restaurants } from "../db/schema";
+import { etaMinutes } from "../domain/eta";
+import { checkDish, combineRules, type FoodRules, HIGH_VALUE_LIMIT, MAX_QTY_PER_DISH } from "../domain/guards";
+import { DomainError } from "../errors";
+import type { AddToCartInput, CartView, UpdateCartItemInput } from "../mcp/schemas";
+import { getProfile, type ProfileRow } from "./profile";
+import { allergenNotes, type DishRow, type RestaurantRow } from "./views";
+
+export interface LoadedCart {
+  profile: ProfileRow;
+  row: typeof carts.$inferSelect;
+  restaurant: RestaurantRow | null;
+  lines: Array<{ dish: DishRow; quantity: number }>;
+  rules: FoodRules;
+  /** The lower of the profile budget and the limit stated in chat. */
+  budget: number | null;
+  total: number;
+}
+
+/**
+ * Locks the user's cart row for the rest of the transaction. Every write path starts here,
+ * so two requests for one user run one after the other and always lock in the same order.
+ */
+export async function lockCart(tx: Db, userId: string): Promise<void> {
+  await tx.insert(carts).values({ userId }).onConflictDoNothing();
+  await tx.select({ userId: carts.userId }).from(carts).where(eq(carts.userId, userId)).for("update");
+}
+
+export async function loadCart(db: Db, userId: string): Promise<LoadedCart> {
+  const profile = await getProfile(db, userId);
+  const [saved] = await db.select().from(carts).where(eq(carts.userId, userId));
+  const row: LoadedCart["row"] = saved ?? {
+    userId,
+    restaurantId: null,
+    extraDiet: null,
+    extraAllergens: [],
+    extraMaxTotal: null,
+    updatedAt: new Date(),
+  };
+  const lines = await db
+    .select({ dish: dishes, quantity: cartItems.quantity })
+    .from(cartItems)
+    .innerJoin(dishes, eq(dishes.id, cartItems.dishId))
+    .where(eq(cartItems.userId, userId))
+    .orderBy(asc(cartItems.addedAt), asc(cartItems.dishId));
+  const [restaurant] = row.restaurantId
+    ? await db.select().from(restaurants).where(eq(restaurants.id, row.restaurantId))
+    : [];
+  const limits = [profile.budget, row.extraMaxTotal].filter((n) => n !== null);
+  return {
+    profile,
+    row,
+    restaurant: lines.length > 0 ? (restaurant ?? null) : null,
+    lines,
+    rules: combineRules(profile, { diet: row.extraDiet, allergens: row.extraAllergens }),
+    budget: limits.length > 0 ? Math.min(...limits) : null,
+    total: lines.reduce((sum, l) => sum + l.dish.price * l.quantity, 0),
+  };
+}
+
+/** Everything that stops this cart from being ordered. Checked at preview and again at place_order. */
+export function cartBlockers(cart: LoadedCart): DomainError[] {
+  const { restaurant, profile } = cart;
+  if (!restaurant) return [new DomainError("CART_EMPTY", "The cart is empty. Add a dish first.")];
+  const blockers: DomainError[] = [];
+  for (const { dish } of cart.lines) {
+    for (const v of checkDish(dish, cart.rules)) {
+      blockers.push(new DomainError(v.code === "ALLERGEN" ? "ALLERGEN_BLOCKED" : "DIET_BLOCKED", v.message, { dish_id: dish.id }));
+    }
+  }
+  if (!restaurant.isOpen) {
+    blockers.push(new DomainError("RESTAURANT_CLOSED", `${restaurant.name} is closed and cannot take orders.`));
+  }
+  if (restaurant.city !== profile.city) {
+    blockers.push(
+      new DomainError(
+        "OUT_OF_DELIVERY_AREA",
+        `${restaurant.name} is in ${restaurant.city} and cannot deliver to your address in ${profile.city}.`,
+      ),
+    );
+  }
+  return blockers;
+}
+
+export function cartEta(cart: LoadedCart): number | null {
+  if (!cart.restaurant) return null;
+  return etaMinutes(cart.lines.map((l) => l.dish.prepMinutes), cart.restaurant, cart.profile);
+}
+
+export function toCartView(cart: LoadedCart): CartView {
+  const warnings = cart.restaurant ? cartBlockers(cart).map((b) => b.message) : [];
+  if (cart.budget !== null && cart.total > cart.budget) {
+    warnings.push(`The total of ₹${cart.total} is over the ₹${cart.budget} limit, so the user must confirm twice.`);
+  }
+  if (cart.total > HIGH_VALUE_LIMIT) {
+    warnings.push(`The total of ₹${cart.total} is above ₹${HIGH_VALUE_LIMIT}, so the user must confirm twice.`);
+  }
+  return {
+    restaurant: cart.restaurant && {
+      restaurant_id: cart.restaurant.id,
+      name: cart.restaurant.name,
+      is_open: cart.restaurant.isOpen,
+    },
+    items: cart.lines.map(({ dish, quantity }) => ({
+      dish_id: dish.id,
+      name: dish.name,
+      quantity,
+      unit_price: dish.price,
+      line_total: dish.price * quantity,
+      spice_level: dish.spiceLevel,
+      veg_type: dish.vegType,
+    })),
+    item_count: cart.lines.reduce((sum, l) => sum + l.quantity, 0),
+    total: cart.total,
+    eta_minutes: cartEta(cart),
+    budget: cart.budget,
+    applied_rules: cart.rules,
+    warnings: [...warnings, ...allergenNotes(cart.rules)],
+  };
+}
+
+export async function viewCart(db: Db, userId: string): Promise<CartView> {
+  return toCartView(await loadCart(db, userId));
+}
+
+export async function addToCart(db: Db, userId: string, input: AddToCartInput): Promise<CartView> {
+  return db.transaction(async (tx) => {
+    await lockCart(tx, userId);
+    const cart = await loadCart(tx, userId);
+    const [found] = await tx
+      .select({ dish: dishes, restaurant: restaurants })
+      .from(dishes)
+      .innerJoin(restaurants, eq(restaurants.id, dishes.restaurantId))
+      .where(eq(dishes.id, input.dish_id));
+    if (!found) throw new DomainError("NOT_FOUND", `There is no dish ${input.dish_id}.`);
+    const { dish, restaurant } = found;
+
+    const stated = [
+      { diet: cart.row.extraDiet, allergens: cart.row.extraAllergens },
+      { diet: input.diet, allergens: input.exclude_allergens },
+    ];
+    const violations = checkDish(dish, combineRules(cart.profile, ...stated));
+    const worst = violations.find((v) => v.code === "ALLERGEN") ?? violations[0];
+    if (worst) {
+      throw new DomainError(worst.code === "ALLERGEN" ? "ALLERGEN_BLOCKED" : "DIET_BLOCKED", `Not added. ${worst.message}`, {
+        dish_id: dish.id,
+        reasons: violations.map((v) => v.message),
+      });
+    }
+    if (!restaurant.isOpen) {
+      throw new DomainError("RESTAURANT_CLOSED", `Not added. ${restaurant.name} is closed and cannot take orders.`);
+    }
+
+    const switching = cart.restaurant !== null && cart.restaurant.id !== restaurant.id;
+    if (switching && !input.replace_cart) {
+      throw new DomainError(
+        "DIFFERENT_RESTAURANT",
+        `Not added. The cart has dishes from ${cart.restaurant?.name}. Ask the user, then retry with replace_cart: true.`,
+      );
+    }
+    if (input.replace_cart) await tx.delete(cartItems).where(eq(cartItems.userId, userId));
+
+    const already = input.replace_cart ? 0 : (cart.lines.find((l) => l.dish.id === dish.id)?.quantity ?? 0);
+    if (already + input.quantity > MAX_QTY_PER_DISH) {
+      throw new DomainError("QUANTITY_LIMIT", `Not added. The limit is ${MAX_QTY_PER_DISH} of one dish per order.`);
+    }
+
+    await tx
+      .insert(cartItems)
+      .values({ userId, dishId: dish.id, quantity: input.quantity })
+      .onConflictDoUpdate({
+        target: [cartItems.userId, cartItems.dishId],
+        set: { quantity: sql`${cartItems.quantity} + ${input.quantity}` },
+      });
+    // Saved without the profile, so a later profile edit takes effect on this cart too.
+    const extra = combineRules({ diet: "nonveg", allergens: [] }, ...stated);
+    await tx
+      .update(carts)
+      .set({
+        restaurantId: restaurant.id,
+        extraDiet: extra.diet,
+        extraAllergens: extra.allergens,
+        extraMaxTotal: input.max_total === undefined ? cart.row.extraMaxTotal : Math.floor(input.max_total),
+        updatedAt: new Date(),
+      })
+      .where(eq(carts.userId, userId));
+    return toCartView(await loadCart(tx, userId));
+  });
+}
+
+export async function updateCartItem(db: Db, userId: string, input: UpdateCartItemInput): Promise<CartView> {
+  return db.transaction(async (tx) => {
+    await lockCart(tx, userId);
+    const line = and(eq(cartItems.userId, userId), eq(cartItems.dishId, input.dish_id));
+    const changed =
+      input.quantity === 0
+        ? await tx.delete(cartItems).where(line).returning()
+        : await tx.update(cartItems).set({ quantity: input.quantity }).where(line).returning();
+    if (changed.length === 0) throw new DomainError("NOT_FOUND", `${input.dish_id} is not in the cart.`);
+    return toCartView(await loadCart(tx, userId));
+  });
+}
+
+/** Empties the cart and forgets the limits stated for it. The saved profile still applies. */
+export async function resetCart(tx: Db, userId: string): Promise<void> {
+  await tx.delete(cartItems).where(eq(cartItems.userId, userId));
+  await tx
+    .update(carts)
+    .set({ restaurantId: null, extraDiet: null, extraAllergens: [], extraMaxTotal: null, updatedAt: new Date() })
+    .where(eq(carts.userId, userId));
+}
+
+export async function clearCart(db: Db, userId: string): Promise<CartView> {
+  return db.transaction(async (tx) => {
+    await lockCart(tx, userId);
+    await resetCart(tx, userId);
+    return toCartView(await loadCart(tx, userId));
+  });
+}

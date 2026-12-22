@@ -1,0 +1,162 @@
+import { and, asc, eq, gte, lte } from "drizzle-orm";
+import type { Db } from "../db/client";
+import { carts, dishes, restaurants } from "../db/schema";
+import { travelMinutes } from "../domain/eta";
+import { checkDish, combineRules, type FoodRules } from "../domain/guards";
+import { DomainError } from "../errors";
+import type { DishView, MenuInput, MenuOutput, SearchInput, SearchOutput } from "../mcp/schemas";
+import { getProfile, type ProfileRow } from "./profile";
+import { coverage, namesRestaurant, queryWords, similarNames, words } from "./text-match";
+import { allergenNotes, type DishRow, type RestaurantRow, toDishView, toRestaurantView } from "./views";
+
+const DISHES_PER_RESTAURANT = 4;
+
+interface Candidate {
+  dish: DishRow;
+  restaurant: RestaurantRow;
+  match: number;
+  view: DishView;
+}
+
+/** Profile rules, plus what the user stated for the current cart, plus what this call states. */
+async function rulesFor(db: Db, profile: ProfileRow, input: SearchInput = {}): Promise<FoodRules> {
+  const [cart] = await db.select().from(carts).where(eq(carts.userId, profile.userId));
+  return combineRules(
+    profile,
+    { diet: cart?.extraDiet, allergens: cart?.extraAllergens },
+    { diet: input.diet, allergens: input.exclude_allergens },
+    { diet: input.veg_only ? "veg" : null },
+  );
+}
+
+function sortCandidates(list: Candidate[], sortBy: SearchInput["sort_by"]): Candidate[] {
+  const quality = (c: Candidate) => c.dish.rating + c.restaurant.rating;
+  const byKey: Record<NonNullable<SearchInput["sort_by"]>, (a: Candidate, b: Candidate) => number> = {
+    best_match: (a, b) => b.match - a.match || quality(b) - quality(a),
+    price: (a, b) => a.dish.price - b.dish.price,
+    rating: (a, b) => b.restaurant.rating - a.restaurant.rating || b.dish.rating - a.dish.rating,
+    eta: (a, b) => a.view.eta_minutes - b.view.eta_minutes,
+  };
+  return [...list].sort((a, b) => byKey[sortBy ?? "best_match"](a, b) || a.dish.id.localeCompare(b.dish.id));
+}
+
+export async function searchRestaurants(db: Db, userId: string, input: SearchInput): Promise<SearchOutput> {
+  const profile = await getProfile(db, userId);
+  const rules = await rulesFor(db, profile, input);
+  const notes = allergenNotes(rules);
+
+  // SQL applies the plain column filters; text match, ETA and food rules need code.
+  const rows = await db
+    .select({ dish: dishes, restaurant: restaurants })
+    .from(dishes)
+    .innerJoin(restaurants, eq(restaurants.id, dishes.restaurantId))
+    .where(
+      and(
+        eq(restaurants.city, profile.city),
+        input.min_rating === undefined ? undefined : gte(restaurants.rating, input.min_rating),
+        input.max_price === undefined ? undefined : lte(dishes.price, input.max_price),
+        input.min_spice === undefined ? undefined : gte(dishes.spiceLevel, input.min_spice),
+        input.max_spice === undefined ? undefined : lte(dishes.spiceLevel, input.max_spice),
+      ),
+    );
+
+  const query = queryWords(input.query ?? "");
+  const cuisine = input.cuisine ? words(input.cuisine).join(" ") : null;
+  const named = query.length > 0 && rows.some((r) => namesRestaurant(query, r.restaurant.name));
+
+  let candidates: Candidate[] = [];
+  for (const { dish, restaurant } of rows) {
+    if (cuisine && words(restaurant.cuisine).join(" ") !== cuisine) continue;
+    let dishQuery = query;
+    if (named) {
+      if (!namesRestaurant(query, restaurant.name)) continue;
+      const nameWords = words(restaurant.name);
+      dishQuery = query.filter((w) => !nameWords.includes(w));
+    }
+    const match = coverage(dishQuery, `${dish.name} ${restaurant.cuisine} ${dish.vegType}`);
+    if (match === 0) continue;
+    const view = toDishView(dish, restaurant, travelMinutes(restaurant, profile), rules);
+    if (input.max_eta_minutes !== undefined && view.eta_minutes > input.max_eta_minutes) continue;
+    candidates.push({ dish, restaurant, match, view });
+  }
+
+  const best = Math.max(0, ...candidates.map((c) => c.match));
+  candidates = candidates.filter((c) => c.match === best);
+  if (candidates.length > 0 && best < 1) {
+    notes.push(`Nothing matches all of "${input.query}". These are the closest dishes; say so to the user.`);
+  }
+
+  const closed = new Map<string, string>();
+  const blocked = new Map<string, { dish_id: string; name: string; reason: string }>();
+  const byRestaurant = new Map<string, { row: RestaurantRow; matches: DishView[] }>();
+
+  for (const c of sortCandidates(candidates, input.sort_by)) {
+    const [violation] = checkDish(c.dish, rules);
+    if (violation) {
+      if (blocked.size < 5 && !blocked.has(c.dish.name)) {
+        blocked.set(c.dish.name, { dish_id: c.dish.id, name: c.dish.name, reason: violation.message });
+      }
+      continue;
+    }
+    if (!c.restaurant.isOpen) {
+      closed.set(c.restaurant.id, c.restaurant.name);
+      if (!input.include_closed) continue;
+    }
+    const group = byRestaurant.get(c.restaurant.id) ?? { row: c.restaurant, matches: [] };
+    if (group.matches.length < DISHES_PER_RESTAURANT) group.matches.push(c.view);
+    byRestaurant.set(c.restaurant.id, group);
+  }
+
+  if (closed.size > 0) notes.push(`Closed right now and not taking orders: ${[...closed.values()].slice(0, 3).join(", ")}.`);
+  if (byRestaurant.size === 0 && blocked.size > 0) {
+    notes.push("Every match breaks the user's diet or allergens. Explain why and offer an alternative.");
+  } else if (byRestaurant.size === 0 && closed.size === 0) {
+    notes.push("Nothing matches these filters. Offer to relax one of them.");
+  }
+
+  const suggestions = named || best === 1 ? [] : await suggestNames(db, profile.city, query);
+  return {
+    applied_rules: rules,
+    restaurants: [...byRestaurant.values()].slice(0, input.limit ?? 5).map((g) => ({
+      ...toRestaurantView(g.row, profile),
+      matching_dishes: g.matches,
+    })),
+    total_restaurants: byRestaurant.size,
+    blocked_matches: [...blocked.values()],
+    name_suggestions: suggestions,
+    notes,
+  };
+}
+
+async function suggestNames(db: Db, city: string, query: string[]): Promise<string[]> {
+  const open = await db
+    .select({ name: restaurants.name })
+    .from(restaurants)
+    .where(and(eq(restaurants.city, city), eq(restaurants.isOpen, true)))
+    .orderBy(asc(restaurants.id));
+  return similarNames(query, open.map((r) => r.name));
+}
+
+export async function getMenu(db: Db, userId: string, input: MenuInput): Promise<MenuOutput> {
+  const profile = await getProfile(db, userId);
+  const [[restaurant], rows, rules] = await Promise.all([
+    db.select().from(restaurants).where(eq(restaurants.id, input.restaurant_id)),
+    db.select().from(dishes).where(eq(dishes.restaurantId, input.restaurant_id)).orderBy(asc(dishes.id)),
+    rulesFor(db, profile),
+  ]);
+  if (!restaurant) throw new DomainError("NOT_FOUND", `There is no restaurant ${input.restaurant_id}.`);
+
+  const travel = travelMinutes(restaurant, profile);
+  const views = rows.map((d) => toDishView(d, restaurant, travel, rules));
+  const notes = allergenNotes(rules);
+  if (!restaurant.isOpen) notes.push(`${restaurant.name} is closed and cannot take orders.`);
+  if (restaurant.city !== profile.city) {
+    notes.push(`${restaurant.name} is in ${restaurant.city} and cannot deliver to the user's address in ${profile.city}.`);
+  }
+  return {
+    applied_rules: rules,
+    restaurant: toRestaurantView(restaurant, profile),
+    dishes: input.only_orderable ? views.filter((d) => d.orderable) : views,
+    notes,
+  };
+}

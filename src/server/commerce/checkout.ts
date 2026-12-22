@@ -1,0 +1,153 @@
+import { createHash } from "node:crypto";
+import { and, eq } from "drizzle-orm";
+import type { Db } from "../db/client";
+import { confirmations, orderEvents, orderItems, orders } from "../db/schema";
+import { HIGH_VALUE_LIMIT, type SecondConfirmationReason, secondConfirmationReasons } from "../domain/guards";
+import { DomainError } from "../errors";
+import { newId } from "../ids";
+import type { OrderView, PreviewOutput } from "../mcp/schemas";
+import { cartBlockers, cartEta, type LoadedCart, loadCart, lockCart, resetCart, toCartView } from "./cart";
+import { getOrder } from "./orders";
+import { fullAddress } from "./profile";
+
+export const CONFIRMATION_TTL_MS = 10 * 60_000;
+
+/** Hash of exactly what the user agreed to. Any change to it makes the confirmation useless. */
+function fingerprint(cart: LoadedCart): string {
+  const lines = cart.lines.map((l) => [l.dish.id, l.quantity, l.dish.price]).sort();
+  return createHash("sha256")
+    .update(JSON.stringify([cart.row.restaurantId, lines, fullAddress(cart.profile)]))
+    .digest("hex");
+}
+
+function assertOrderable(cart: LoadedCart): void {
+  const [blocker] = cartBlockers(cart);
+  if (blocker) throw blocker;
+}
+
+/** Replaces any live confirmation for this user with a new one. */
+async function issueConfirmation(tx: Db, cart: LoadedCart, step: 1 | 2, reasons: SecondConfirmationReason[]) {
+  const userId = cart.profile.userId;
+  await tx
+    .update(confirmations)
+    .set({ status: "superseded" })
+    .where(and(eq(confirmations.userId, userId), eq(confirmations.status, "pending")));
+  const id = newId("cnf");
+  const expiresAt = new Date(Date.now() + CONFIRMATION_TTL_MS);
+  await tx
+    .insert(confirmations)
+    .values({ id, userId, fingerprint: fingerprint(cart), total: cart.total, step, reasons, expiresAt });
+  return { id, expiresAt };
+}
+
+export async function previewOrder(db: Db, userId: string): Promise<PreviewOutput> {
+  return db.transaction(async (tx) => {
+    await lockCart(tx, userId);
+    const cart = await loadCart(tx, userId);
+    assertOrderable(cart);
+    const reasons = secondConfirmationReasons(cart.total, cart.budget);
+    const confirmation = await issueConfirmation(tx, cart, 1, []);
+    return {
+      confirmation_id: confirmation.id,
+      expires_at: confirmation.expiresAt.toISOString(),
+      cart: toCartView(cart),
+      total: cart.total,
+      eta_minutes: cartEta(cart) ?? 0,
+      delivery_address: fullAddress(cart.profile),
+      requires_second_confirmation: reasons.length > 0,
+      second_confirmation_reasons: reasons,
+      next_step:
+        "Show this preview to the user and stop. Call place_order with the confirmation_id only after the user says yes." +
+        (reasons.length > 0 ? " The first place_order will ask for a second yes because of the total." : ""),
+    };
+  });
+}
+
+function describeReasons(reasons: SecondConfirmationReason[], cart: LoadedCart): string {
+  const parts: string[] = [];
+  if (reasons.includes("ABOVE_2000")) parts.push(`above ₹${HIGH_VALUE_LIMIT}`);
+  if (reasons.includes("OVER_BUDGET")) parts.push(`over the ₹${cart.budget} limit`);
+  return parts.join(" and ");
+}
+
+type PlaceResult =
+  | { placed: true; orderId: string }
+  | { placed: false; confirmationId: string; expiresAt: Date; reasons: SecondConfirmationReason[]; message: string };
+
+/**
+ * The only function that creates orders. It cannot succeed without an id that preview_order
+ * issued to this user, that is unexpired and unused, and that matches the cart as it is now.
+ */
+export async function placeOrder(db: Db, userId: string, confirmationId: string): Promise<OrderView> {
+  const result = await db.transaction(async (tx): Promise<PlaceResult> => {
+    await lockCart(tx, userId);
+    const [confirmation] = await tx
+      .select()
+      .from(confirmations)
+      .where(and(eq(confirmations.id, confirmationId), eq(confirmations.userId, userId)));
+
+    if (!confirmation || confirmation.status === "superseded") {
+      throw new DomainError("CONFIRMATION_INVALID", "Not placed. This confirmation id is not valid. Call preview_order again.");
+    }
+    if (confirmation.status === "used") {
+      throw new DomainError("CONFIRMATION_USED", "Not placed. This confirmation id was already used for an order.", {
+        order_id: confirmation.orderId,
+      });
+    }
+    if (confirmation.expiresAt.getTime() <= Date.now()) {
+      throw new DomainError("CONFIRMATION_EXPIRED", "Not placed. This confirmation id has expired. Call preview_order again.");
+    }
+
+    const cart = await loadCart(tx, userId);
+    if (fingerprint(cart) !== confirmation.fingerprint) {
+      throw new DomainError("CART_CHANGED", "Not placed. The order changed after the preview. Call preview_order again.");
+    }
+    assertOrderable(cart);
+
+    const reasons = secondConfirmationReasons(cart.total, cart.budget);
+    const unacknowledged = reasons.filter((r) => confirmation.step === 1 || !confirmation.reasons.includes(r));
+    if (unacknowledged.length > 0) {
+      const next = await issueConfirmation(tx, cart, 2, reasons);
+      const message =
+        `Not placed yet. The total of ₹${cart.total} is ${describeReasons(reasons, cart)}. ` +
+        "Ask the user to confirm once more, then call place_order with the new confirmation_id.";
+      // Returned, not thrown: throwing would roll back the confirmation just issued.
+      return { placed: false, confirmationId: next.id, expiresAt: next.expiresAt, reasons, message };
+    }
+
+    const orderId = newId("ord");
+    const placedAt = new Date();
+    await tx.insert(orders).values({
+      id: orderId,
+      userId,
+      restaurantId: cart.restaurant!.id,
+      status: "PLACED",
+      total: cart.total,
+      etaMinutes: cartEta(cart)!,
+      deliveryAddress: fullAddress(cart.profile),
+      placedAt,
+    });
+    await tx.insert(orderItems).values(
+      cart.lines.map((l) => ({
+        orderId,
+        dishId: l.dish.id,
+        name: l.dish.name,
+        unitPrice: l.dish.price,
+        quantity: l.quantity,
+      })),
+    );
+    await tx.insert(orderEvents).values({ orderId, status: "PLACED", at: placedAt });
+    await tx.update(confirmations).set({ status: "used", orderId }).where(eq(confirmations.id, confirmation.id));
+    await resetCart(tx, userId);
+    return { placed: true, orderId };
+  });
+
+  if (!result.placed) {
+    throw new DomainError("SECOND_CONFIRMATION_REQUIRED", result.message, {
+      confirmation_id: result.confirmationId,
+      expires_at: result.expiresAt.toISOString(),
+      reasons: result.reasons,
+    });
+  }
+  return getOrder(db, userId, result.orderId);
+}

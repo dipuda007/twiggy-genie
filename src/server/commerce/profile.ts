@@ -1,0 +1,166 @@
+import { desc, eq, sql } from "drizzle-orm";
+import { z } from "zod";
+import { hashPassword, verifyPassword } from "../auth/password";
+import type { AuthedUser } from "../auth/tokens";
+import type { Db } from "../db/client";
+import { orderItems, orders, profiles, restaurants, users } from "../db/schema";
+import { normalizeAllergens } from "../domain/allergens";
+import { CITIES, type City, findArea, parseCity } from "../domain/cities";
+import { DIETS } from "../domain/guards";
+import { DomainError } from "../errors";
+import { newId } from "../ids";
+import type { ProfileOutput } from "../mcp/schemas";
+
+const allergenList = z.array(z.string().trim().min(1).max(40)).max(20);
+const budget = z.number().int().positive().max(100_000).nullable();
+const cityName = z.string().transform((raw, ctx) => {
+  const city = parseCity(raw);
+  if (!city) {
+    ctx.addIssue({ code: "custom", message: `Twiggy delivers in ${CITIES.join(", ")}.` });
+    return z.NEVER;
+  }
+  return city;
+});
+
+export const profileInput = z.object({
+  diet: z.enum(DIETS),
+  allergens: allergenList,
+  budget,
+  city: cityName,
+  area: z.string().max(60),
+  address_line: z.string().trim().min(3).max(160),
+});
+
+export const signupInput = profileInput.extend({
+  name: z.string().trim().min(1).max(80),
+  email: z.string().trim().toLowerCase().pipe(z.email()),
+  password: z.string().min(8).max(200),
+});
+
+/** Body of POST /api/eval/token. Only the diet is required, so a partial test profile still works. */
+export const evalProfileInput = z.object({
+  diet: z
+    .string()
+    .transform((d) => d.trim().toLowerCase().replace(/[\s_-]/g, ""))
+    .transform((d) => (d === "vegetarian" ? "veg" : d === "nonvegetarian" ? "nonveg" : d))
+    .pipe(z.enum(DIETS)),
+  allergens: allergenList.default([]),
+  city: cityName.default("Bengaluru"),
+  budget: budget.optional(),
+});
+
+export type ProfileRow = typeof profiles.$inferSelect;
+type ProfileFields = z.output<typeof profileInput>;
+
+function toRow(fields: ProfileFields) {
+  const area = findArea(fields.city, fields.area);
+  return {
+    diet: fields.diet,
+    allergens: normalizeAllergens(fields.allergens),
+    budget: fields.budget,
+    city: fields.city,
+    area: area.name,
+    addressLine: fields.address_line,
+    lat: area.lat,
+    lng: area.lng,
+  };
+}
+
+export function fullAddress(p: Pick<ProfileRow, "addressLine" | "area" | "city">): string {
+  return `${p.addressLine}, ${p.area}, ${p.city}`;
+}
+
+export function profileView(p: ProfileRow) {
+  return {
+    diet: p.diet,
+    allergens: p.allergens,
+    budget: p.budget,
+    city: p.city,
+    area: p.area,
+    address_line: p.addressLine,
+  };
+}
+
+export async function signUp(db: Db, input: z.output<typeof signupInput>): Promise<AuthedUser> {
+  const id = newId("usr");
+  const passwordHash = await hashPassword(input.password);
+  await db.transaction(async (tx) => {
+    const created = await tx
+      .insert(users)
+      .values({ id, email: input.email, name: input.name, passwordHash })
+      .onConflictDoNothing()
+      .returning({ id: users.id });
+    if (created.length === 0) throw new DomainError("CONFLICT", "An account with this email already exists.");
+    await tx.insert(profiles).values({ userId: id, ...toRow(input) });
+  });
+  return { id, name: input.name, email: input.email };
+}
+
+export async function createEvalUser(db: Db, input: z.output<typeof evalProfileInput>): Promise<string> {
+  const id = newId("usr");
+  const area = findArea(input.city).name;
+  await db.transaction(async (tx) => {
+    await tx.insert(users).values({ id, email: `${id}@eval.invalid`, name: "Test user", isEval: true });
+    await tx.insert(profiles).values({
+      userId: id,
+      ...toRow({ ...input, budget: input.budget ?? null, area, address_line: "Test address" }),
+    });
+  });
+  return id;
+}
+
+// Checked when the email is unknown, so both failures take the same time.
+const DUMMY_HASH = hashPassword("no such account");
+
+export async function logIn(db: Db, email: string, password: string): Promise<AuthedUser> {
+  const [user] = await db.select().from(users).where(eq(users.email, email.trim().toLowerCase()));
+  const ok = await verifyPassword(password, user?.passwordHash ?? (await DUMMY_HASH));
+  if (!user?.passwordHash || !ok) throw new DomainError("UNAUTHORIZED", "Wrong email or password.");
+  return { id: user.id, name: user.name, email: user.email };
+}
+
+export async function getProfile(db: Db, userId: string): Promise<ProfileRow> {
+  const [row] = await db.select().from(profiles).where(eq(profiles.userId, userId));
+  if (!row) throw new DomainError("NOT_FOUND", "This user has no profile.");
+  return row;
+}
+
+export async function updateProfile(db: Db, userId: string, patch: Partial<ProfileFields>): Promise<ProfileRow> {
+  const current = await getProfile(db, userId);
+  const merged: ProfileFields = { ...profileView(current), city: current.city as City, ...patch };
+  const [row] = await db.update(profiles).set(toRow(merged)).where(eq(profiles.userId, userId)).returning();
+  if (!row) throw new DomainError("NOT_FOUND", "This user has no profile.");
+  return row;
+}
+
+/** Profile plus the user's most ordered dishes, which is all "your usual" needs. */
+export async function describeProfile(db: Db, userId: string): Promise<ProfileOutput> {
+  const [profile, [user], usual] = await Promise.all([
+    getProfile(db, userId),
+    db.select({ name: users.name }).from(users).where(eq(users.id, userId)),
+    db
+      .select({
+        dish_id: orderItems.dishId,
+        name: orderItems.name,
+        restaurant_id: orders.restaurantId,
+        restaurant_name: restaurants.name,
+        times_ordered: sql<number>`count(*)::int`,
+      })
+      .from(orderItems)
+      .innerJoin(orders, eq(orders.id, orderItems.orderId))
+      .innerJoin(restaurants, eq(restaurants.id, orders.restaurantId))
+      .where(sql`${orders.userId} = ${userId} and ${orders.status} <> 'CANCELLED'`)
+      .groupBy(orderItems.dishId, orderItems.name, orders.restaurantId, restaurants.name)
+      .orderBy(desc(sql`count(*)`), desc(sql`max(${orders.placedAt})`))
+      .limit(5),
+  ]);
+  return {
+    name: user?.name ?? "",
+    diet: profile.diet,
+    allergens: profile.allergens,
+    budget: profile.budget,
+    city: profile.city,
+    delivery_address: fullAddress(profile),
+    usual_dishes: usual,
+  };
+}
