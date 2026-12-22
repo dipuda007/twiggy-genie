@@ -1,7 +1,7 @@
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import { findTokenUser } from "../auth/tokens";
 import { getDb } from "../db/client";
-import { DomainError, errorBody, toDomainError } from "../errors";
+import { DomainError, errorBody, httpStatus, toDomainError } from "../errors";
 import { rateLimit } from "../rate-limit";
 import { createMcpServer } from "./server";
 
@@ -13,20 +13,6 @@ export const CORS_HEADERS = {
   "Access-Control-Expose-Headers": "Mcp-Session-Id, WWW-Authenticate",
 };
 
-const ARGUMENT_ALIASES: Record<string, string> = { item_id: "dish_id", qty: "quantity" };
-
-/** Accepts `dishId` as well as `dish_id`, since clients written by hand often guess the casing. */
-function normalizeArguments(message: unknown): void {
-  const params = (message as { method?: string; params?: { arguments?: unknown } } | null)?.params;
-  if (!params?.arguments || typeof params.arguments !== "object") return;
-  params.arguments = Object.fromEntries(
-    Object.entries(params.arguments).map(([key, value]) => {
-      const snake = key.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`);
-      return [ARGUMENT_ALIASES[snake] ?? snake, value];
-    }),
-  );
-}
-
 function withCors(response: Response): Response {
   for (const [name, value] of Object.entries(CORS_HEADERS)) response.headers.set(name, value);
   return response;
@@ -34,12 +20,11 @@ function withCors(response: Response): Response {
 
 function rejected(error: unknown): Response {
   const known = toDomainError(error);
-  const unauthorized = known.code === "UNAUTHORIZED";
-  const status = unauthorized ? 401 : known.code === "RATE_LIMITED" ? 429 : known.code === "INVALID_INPUT" ? 400 : 500;
+  const status = httpStatus(known);
   return withCors(
     Response.json(
       { jsonrpc: "2.0", id: null, error: { code: -32000, message: known.message, data: errorBody(known).error } },
-      { status, headers: unauthorized ? { "WWW-Authenticate": 'Bearer realm="twiggy"' } : {} },
+      { status, headers: status === 401 ? { "WWW-Authenticate": 'Bearer realm="twiggy"' } : {} },
     ),
   );
 }
@@ -55,10 +40,11 @@ export async function handleMcpPost(req: Request): Promise<Response> {
     if (!user) {
       throw new DomainError("UNAUTHORIZED", "Send a valid MCP token as 'Authorization: Bearer <token>'. See the README.");
     }
-    rateLimit(`mcp:${user.id}`, 240, 60_000);
-
     const body: unknown = await req.json();
-    (Array.isArray(body) ? body : [body]).forEach(normalizeArguments);
+    const messages = Array.isArray(body) ? body : [body];
+    rateLimit(`mcp:${user.id}`, 240, 60_000, messages.length);
+    // The protocol wants an object here, but some clients send null for "no arguments".
+    for (const message of messages) if (message?.params?.arguments === null) delete message.params.arguments;
 
     // The SDK insists on both types in Accept, which plain HTTP clients often leave out.
     const headers = new Headers(req.headers);

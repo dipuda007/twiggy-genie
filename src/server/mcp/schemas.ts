@@ -25,13 +25,13 @@ const maxTotal = z.number().positive().optional().describe("Spending limit the u
 /* ---------- inputs ---------- */
 
 export const searchInput = z.object({
-  query: z.string().max(120).optional().describe("Dish, cuisine or restaurant name, for example 'paneer biryani'"),
+  query: z.string().max(120).optional().describe("Dish, cuisine or restaurant name, for example 'paneer biryani'. Put price, spice, time and diet in the other arguments"),
   cuisine: z
     .string()
     .max(40)
     .optional()
     .describe("One of: South Indian, North Indian, Chinese, Street Food, Healthy, Seafood, Biryani, Desserts"),
-  veg_only: z.boolean().optional().describe("Only vegetarian dishes"),
+  veg_only: z.boolean().optional().describe("Only vegetarian dishes, for this search only"),
   ...statedRules,
   max_price: z.number().positive().optional().describe("Highest price of one dish, in rupees"),
   min_rating: z.number().min(0).max(5).optional().describe("Lowest restaurant rating"),

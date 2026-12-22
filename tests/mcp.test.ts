@@ -39,6 +39,7 @@ describe("eval token endpoint", () => {
   it("rejects an unknown diet or city", async () => {
     expect((await post({ diet: "carnivore", city: "Pune" })).status).toBe(400);
     expect((await post({ diet: "veg", city: "Atlantis" })).status).toBe(400);
+    expect((await post({ diet: "veg", city: "constructor" })).status).toBe(400);
   });
 });
 
@@ -78,12 +79,35 @@ describe("MCP over HTTP", () => {
     expect((await call(token, "cancel_order", { order_id: order.data.order_id })).data.status).toBe("CANCELLED");
   });
 
-  it("rejects place_order without an id and arguments of the wrong type", async () => {
+  it.each([
+    ["place_order", {}],
+    ["place_order", { confirmation_id: null }],
+    ["place_order", { confirmation_id: "\u0000" }],
+    ["add_to_cart", { dish_id: "D0001", quantity: -1 }],
+    ["add_to_cart", { dish_id: "Masala Dosa" }],
+    ["search_restaurants", { query: 5 }],
+  ])("answers bad arguments for %s with a JSON error", async (name, args) => {
     const { token } = await newMcpToken();
-    for (const [name, args] of [["place_order", {}], ["add_to_cart", { dish_id: "D0001", quantity: -1 }]] as const) {
-      const body = await (await rpc(token, "tools/call", { name, arguments: args })).json();
-      expect(body.result?.isError ?? Boolean(body.error)).toBe(true);
-    }
+    const result = await call(token, name, args);
+    expect(result.isError).toBe(true);
+    expect(result.data.error.code).toBe("INVALID_INPUT");
+  });
+
+  it.each(["allergens", "allergies", "avoid_allergens", "excludeAllergens"])("honours an allergy sent as %s", async (name) => {
+    const { token } = await newMcpToken();
+    const result = await call(token, "add_to_cart", { dish_id: "D0003", [name]: "gluten" });
+    expect(result.data.error.code).toBe("ALLERGEN_BLOCKED");
+  });
+
+  it("treats null as not given and reports names it does not know", async () => {
+    const { token } = await newMcpToken();
+    const body = await (
+      await rpc(token, "tools/call", { name: "search_restaurants", arguments: { query: "dosa", cuisine: null, planet: "Mars" } })
+    ).json();
+    expect(body.result.structuredContent.restaurants.length).toBeGreaterThan(0);
+    expect(body.result.content[1].text).toContain("planet");
+    const cart = await (await rpc(token, "tools/call", { name: "view_cart", arguments: null })).json();
+    expect(cart.result.structuredContent.total).toBe(0);
   });
 
   it("accepts camelCase arguments", async () => {

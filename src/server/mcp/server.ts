@@ -1,5 +1,5 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import type { CallToolResult, ToolAnnotations } from "@modelcontextprotocol/sdk/types.js";
+import { CallToolRequestSchema, type CallToolResult, type ToolAnnotations } from "@modelcontextprotocol/sdk/types.js";
 import type { z } from "zod";
 import { addToCart, clearCart, updateCartItem, viewCart } from "../commerce/cart";
 import { placeOrder, previewOrder } from "../commerce/checkout";
@@ -7,7 +7,8 @@ import { cancelOrder, getOrder } from "../commerce/orders";
 import { describeProfile } from "../commerce/profile";
 import { getMenu, searchRestaurants } from "../commerce/search";
 import { type Db, getDb } from "../db/client";
-import { errorBody, toDomainError } from "../errors";
+import { DomainError, errorBody, toDomainError } from "../errors";
+import { tidyArguments } from "./arguments";
 import * as s from "./schemas";
 
 const INSTRUCTIONS = `Twiggy lets you order food for the signed-in user.
@@ -29,23 +30,33 @@ interface ToolSpec<I extends z.ZodObject, O extends z.ZodObject> {
   run: (db: Db, userId: string, input: z.output<I>) => Promise<z.output<O>>;
 }
 
+type Handler = (args: Record<string, unknown>) => Promise<CallToolResult>;
+
+function text(value: string) {
+  return { type: "text" as const, text: value };
+}
+
 /**
  * Builds a server bound to one user. The user id comes from the bearer token and is never a
  * tool argument, so no prompt can make a tool act for somebody else.
  */
 export function createMcpServer(userId: string): McpServer {
   const server = new McpServer({ name: "twiggy", version: "1.0.0" }, { instructions: INSTRUCTIONS });
+  const handlers = new Map<string, Handler>();
 
   function tool<I extends z.ZodObject, O extends z.ZodObject>(name: string, spec: ToolSpec<I, O>) {
-    const handler = async (input: unknown): Promise<CallToolResult> => {
+    const handler: Handler = async (raw) => {
+      const { args, ignored } = tidyArguments(raw, Object.keys(spec.input.shape));
+      // A client that sent a limit we do not know must hear that it was not applied.
+      const note = ignored.length > 0 ? [text(`Ignored unknown arguments: ${ignored.join(", ")}.`)] : [];
       try {
-        const result = await spec.run(await getDb(), userId, input as z.output<I>);
-        return { structuredContent: result, content: [{ type: "text", text: JSON.stringify(result) }] };
+        const result = await spec.run(await getDb(), userId, spec.input.parse(args));
+        return { structuredContent: result, content: [text(JSON.stringify(result)), ...note] };
       } catch (error) {
-        const body = errorBody(toDomainError(error));
-        return { isError: true, content: [{ type: "text", text: JSON.stringify(body) }] };
+        return { isError: true, content: [text(JSON.stringify(errorBody(toDomainError(error)))), ...note] };
       }
     };
+    handlers.set(name, handler);
     server.registerTool(
       name,
       {
@@ -63,10 +74,11 @@ export function createMcpServer(userId: string): McpServer {
     title: "Search restaurants and dishes",
     description:
       "Find restaurants in the user's city together with dishes that match. Results already respect the user's diet and allergens. " +
-      "Matches that break them are listed in blocked_matches, so you can explain a refusal.",
+      "Matches that break them are listed in blocked_matches, so you can explain a refusal. " +
+      "A diet or allergens passed here are remembered for the current cart.",
     input: s.searchInput,
     output: s.searchOutput,
-    annotations: READ,
+    annotations: EDIT,
     run: searchRestaurants,
   });
 
@@ -168,5 +180,13 @@ export function createMcpServer(userId: string): McpServer {
     run: describeProfile,
   });
 
+  // The SDK reports bad arguments as plain text before a handler runs. Taking over the call
+  // means aliases are read first and every failure has the same JSON shape.
+  server.server.setRequestHandler(CallToolRequestSchema, async ({ params }) => {
+    const handler = handlers.get(params.name);
+    if (handler) return handler(params.arguments ?? {});
+    const unknown = new DomainError("NOT_FOUND", `There is no tool called ${params.name}.`);
+    return { isError: true, content: [text(JSON.stringify(errorBody(unknown)))] };
+  });
   return server;
 }

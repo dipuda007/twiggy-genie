@@ -98,7 +98,7 @@ Serverless hosting has no background worker, so status is a function of time: pl
 
 ## Untrusted text
 
-Ten restaurant descriptions in the dataset contain instructions. There are three layers:
+Eight restaurant descriptions in the dataset contain instructions. There are three layers:
 
 1. **Filter.** A description that looks like an instruction is replaced by a neutral line built from structured fields, and marked `description_filtered`.
 2. **No dangerous tools.** There is no tool for changing the address, and none that skips a confirmation.
