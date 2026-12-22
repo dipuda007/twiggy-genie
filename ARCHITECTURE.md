@@ -37,10 +37,11 @@ A prompt can be ignored, so every rule that matters is code in the commerce core
 | Rule | Enforced in | How |
 | --- | --- | --- |
 | No allergens, no diet breaks | `domain/guards.ts`, `commerce/cart.ts` | `checkDish` runs when a dish is added, at preview, and again inside `place_order` |
-| Stated limits only tighten | `combineRules` | The strictest diet wins and allergens are added, never removed |
+| Stated limits only tighten | `combineRules`, `commerce/cart.ts` | The strictest diet wins, allergens are added and never removed, and a spending limit can only go down. They last until the cart is cleared or the order is placed |
 | No order without a preview | `commerce/checkout.ts` | `place_order` needs an id that only `preview_order` can create |
 | Ask again above ₹2,000 or over budget | `commerce/checkout.ts` | The first `place_order` returns a new id instead of an order |
 | Closed restaurants take no orders | `commerce/cart.ts` | Checked when adding, at preview, and when placing |
+| No delivery outside the user's city | `commerce/checkout.ts` | The dish can go in the cart with a warning, but preview refuses with `OUT_OF_DELIVERY_AREA` |
 | Injected menu text is ignored | `domain/sanitize.ts`, tool design | Filtered on the way out; no tool can change an address or skip a confirmation |
 | One user cannot touch another's data | `auth/tokens.ts`, `mcp/server.ts` | The user id comes from the token and is never a tool argument |
 
@@ -56,7 +57,9 @@ So `preview_order` writes a row to `confirmations`, and `place_order` only works
 
 For large or over-budget orders, the first `place_order` uses up the id and issues a second one. Only the second creates the order.
 
-`place_order` locks the user's cart row before reading anything. Three simultaneous calls with the same id produce one order; `tests/commerce.test.ts` checks this, and the same test passes on a real Postgres server.
+`place_order` locks the user's cart row before reading anything. Three simultaneous calls with the same id produce one order; `tests/checkout.test.ts` checks this, and the same test passes on a real Postgres server.
+
+An allergy can also be mentioned late, after a preview. Stated limits are saved in their own transaction, before the preview that uses them. If that preview is refused, the allergy is still stored, so an older confirmation id cannot order the dish.
 
 **What this cannot do:** the server cannot see whether an outside client really asked its user. A careless client could call `preview_order` and `place_order` back to back. Genie closes this gap for its own users, because there the model is never given `place_order` at all.
 
@@ -90,7 +93,11 @@ erDiagram
 
 `ETA = slowest dish's prep time + travel time`. Travel is the straight-line distance × 1.3 for real roads, at 25 km/h. Users pick a delivery area, which gives coordinates without a geocoding service.
 
-SQL applies the plain filters (city, price, rating, spice). Text matching, ETA and food rules run in code on the few hundred rows left. Dishes that match the words but break a rule come back separately as `blocked_matches`, so an assistant can say "prawn curry contains shellfish" instead of "nothing found".
+SQL applies the plain filters (city, price, rating, spice). Text matching, ETA and food rules run in code on the few hundred rows left.
+
+The search text is also read for limits: "spicy", "under 300", "jain" and "no peanuts" become filters, in English, Hinglish and Hindi script. A diet or allergy found this way is saved with the cart, so it still applies when a client searches with it once and never repeats it.
+
+Dishes that match the words but break a rule come back separately as `blocked_matches`, so an assistant can say "prawn curry contains shellfish" instead of "nothing found".
 
 ## Order simulator
 
