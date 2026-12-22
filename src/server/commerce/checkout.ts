@@ -5,10 +5,11 @@ import { confirmations, orderEvents, orderItems, orders } from "../db/schema";
 import { HIGH_VALUE_LIMIT, type SecondConfirmationReason, secondConfirmationReasons } from "../domain/guards";
 import { DomainError } from "../errors";
 import { newId } from "../ids";
-import type { OrderView, PreviewOutput } from "../mcp/schemas";
-import { cartBlockers, cartEta, type LoadedCart, loadCart, lockCart, resetCart, toCartView } from "./cart";
+import type { OrderView, PreviewInput, PreviewOutput } from "../mcp/schemas";
+import { cartBlockers, cartEta, type LoadedCart, loadCart, lockCart, resetCart, saveStated, toCartView } from "./cart";
 import { getOrder } from "./orders";
 import { fullAddress } from "./profile";
+import { rupees } from "./views";
 
 export const CONFIRMATION_TTL_MS = 10 * 60_000;
 
@@ -40,7 +41,9 @@ async function issueConfirmation(tx: Db, cart: LoadedCart, step: 1 | 2, reasons:
   return { id, expiresAt };
 }
 
-export async function previewOrder(db: Db, userId: string): Promise<PreviewOutput> {
+export async function previewOrder(db: Db, userId: string, stated: PreviewInput = {}): Promise<PreviewOutput> {
+  // An allergy mentioned after the dish was added must still stop the order.
+  await saveStated(db, userId, stated);
   return db.transaction(async (tx) => {
     await lockCart(tx, userId);
     const cart = await loadCart(tx, userId);
@@ -65,14 +68,14 @@ export async function previewOrder(db: Db, userId: string): Promise<PreviewOutpu
 
 function describeReasons(reasons: SecondConfirmationReason[], cart: LoadedCart): string {
   const parts: string[] = [];
-  if (reasons.includes("ABOVE_2000")) parts.push(`above ₹${HIGH_VALUE_LIMIT}`);
-  if (reasons.includes("OVER_BUDGET")) parts.push(`over the ₹${cart.budget} limit`);
+  if (reasons.includes("ABOVE_2000")) parts.push(`above ${rupees(HIGH_VALUE_LIMIT)}`);
+  if (reasons.includes("OVER_BUDGET")) parts.push(`over the ${rupees(cart.budget ?? 0)} limit`);
   return parts.join(" and ");
 }
 
 type PlaceResult =
   | { placed: true; orderId: string }
-  | { placed: false; confirmationId: string; expiresAt: Date; reasons: SecondConfirmationReason[]; message: string };
+  | { placed: false; confirmationId: string; expiresAt: Date; total: number; reasons: SecondConfirmationReason[]; message: string };
 
 /**
  * The only function that creates orders. It cannot succeed without an id that preview_order
@@ -109,10 +112,10 @@ export async function placeOrder(db: Db, userId: string, confirmationId: string)
     if (unacknowledged.length > 0) {
       const next = await issueConfirmation(tx, cart, 2, reasons);
       const message =
-        `Not placed yet. The total of ₹${cart.total} is ${describeReasons(reasons, cart)}. ` +
+        `Not placed yet. The total of ${rupees(cart.total)} is ${describeReasons(reasons, cart)}. ` +
         "Ask the user to confirm once more, then call place_order with the new confirmation_id.";
       // Returned, not thrown: throwing would roll back the confirmation just issued.
-      return { placed: false, confirmationId: next.id, expiresAt: next.expiresAt, reasons, message };
+      return { placed: false, confirmationId: next.id, expiresAt: next.expiresAt, total: cart.total, reasons, message };
     }
 
     const orderId = newId("ord");
@@ -146,6 +149,7 @@ export async function placeOrder(db: Db, userId: string, confirmationId: string)
     throw new DomainError("SECOND_CONFIRMATION_REQUIRED", result.message, {
       confirmation_id: result.confirmationId,
       expires_at: result.expiresAt.toISOString(),
+      total: result.total,
       reasons: result.reasons,
     });
   }

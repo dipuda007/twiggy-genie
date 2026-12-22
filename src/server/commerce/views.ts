@@ -47,9 +47,14 @@ export function toDishView(d: DishRow, r: RestaurantRow, travel: number, rules: 
   };
 }
 
+/** Money as shown to people: ₹2,288. */
+export function rupees(amount: number): string {
+  return `₹${amount.toLocaleString("en-IN")}`;
+}
+
 /** We must say so when an allergy cannot be checked against the menu data. */
 export function allergenNotes(rules: FoodRules): string[] {
   const unknown = unverifiableAllergens(rules.allergens);
   if (unknown.length === 0) return [];
-  return [`Menus carry no information about: ${unknown.join(", ")}. Tell the user this could not be checked.`];
+  return [`Menus have no information about ${unknown.join(", ")}, so this could not be checked.`];
 }

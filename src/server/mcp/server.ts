@@ -121,8 +121,9 @@ export function createMcpServer(userId: string): McpServer {
     title: "Preview the order",
     description:
       "Check the cart and get a confirmation_id, valid for 10 minutes and only for this exact cart. This does not place an order. " +
-      "Show the items, total, delivery time and address to the user and wait for their yes.",
-    input: s.emptyInput,
+      "Show the items, total, delivery time and address to the user and wait for their yes. If the user mentioned a diet, an allergy or a " +
+      "spending limit since the dishes were added, pass it here.",
+    input: s.previewInput,
     output: s.previewOutput,
     annotations: EDIT,
     run: previewOrder,

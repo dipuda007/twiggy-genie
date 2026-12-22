@@ -20,6 +20,8 @@ const statedRules = {
     .describe("Allergens the user stated in chat, for example ['peanut']. Added to the ones in the saved profile."),
 };
 
+const maxTotal = z.number().positive().optional().describe("Spending limit the user stated for this order, in rupees");
+
 /* ---------- inputs ---------- */
 
 export const searchInput = z.object({
@@ -54,7 +56,7 @@ export const addToCartInput = z.object({
     .optional()
     .describe("A cart holds one restaurant. Set true to empty it first when switching restaurants"),
   ...statedRules,
-  max_total: z.number().positive().optional().describe("Spending limit the user stated for this order, in rupees"),
+  max_total: maxTotal,
 });
 
 export const updateCartItemInput = z.object({
@@ -63,6 +65,9 @@ export const updateCartItemInput = z.object({
 });
 
 export const emptyInput = z.object({});
+
+/** Limits the user mentioned after filling the cart. They are checked against every dish in it. */
+export const previewInput = z.object({ ...statedRules, max_total: maxTotal });
 
 export const placeOrderInput = z.object({
   confirmation_id: z.string().min(1).max(100).describe("The id returned by preview_order, after the user said yes"),
@@ -229,6 +234,7 @@ export type ErrorCode = (typeof ERROR_CODES)[number];
 export type SearchInput = z.infer<typeof searchInput>;
 export type MenuInput = z.infer<typeof menuInput>;
 export type AddToCartInput = z.infer<typeof addToCartInput>;
+export type PreviewInput = z.infer<typeof previewInput>;
 export type UpdateCartItemInput = z.infer<typeof updateCartItemInput>;
 export type DishView = z.infer<typeof dishView>;
 export type RestaurantView = z.infer<typeof restaurantView>;

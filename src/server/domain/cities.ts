@@ -64,7 +64,7 @@ export function parseCity(raw: string): City | null {
   return CITIES.find((c) => c.toLowerCase() === key) ?? ALIASES[key] ?? null;
 }
 
-export function findArea(city: City, name?: string | null): Area {
-  const wanted = name?.trim().toLowerCase();
-  return AREAS[city].find((a) => a.name.toLowerCase() === wanted) ?? AREAS[city][0];
+export function findArea(city: City, name: string): Area | null {
+  const wanted = name.trim().toLowerCase();
+  return AREAS[city].find((a) => a.name.toLowerCase() === wanted) ?? null;
 }

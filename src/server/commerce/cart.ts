@@ -4,9 +4,9 @@ import { cartItems, carts, dishes, restaurants } from "../db/schema";
 import { etaMinutes } from "../domain/eta";
 import { checkDish, combineRules, type FoodRules, HIGH_VALUE_LIMIT, MAX_QTY_PER_DISH } from "../domain/guards";
 import { DomainError } from "../errors";
-import type { AddToCartInput, CartView, UpdateCartItemInput } from "../mcp/schemas";
+import type { AddToCartInput, CartView, PreviewInput, UpdateCartItemInput } from "../mcp/schemas";
 import { getProfile, type ProfileRow } from "./profile";
-import { allergenNotes, type DishRow, type RestaurantRow } from "./views";
+import { allergenNotes, type DishRow, type RestaurantRow, rupees } from "./views";
 
 export interface LoadedCart {
   profile: ProfileRow;
@@ -92,10 +92,10 @@ export function cartEta(cart: LoadedCart): number | null {
 export function toCartView(cart: LoadedCart): CartView {
   const warnings = cart.restaurant ? cartBlockers(cart).map((b) => b.message) : [];
   if (cart.budget !== null && cart.total > cart.budget) {
-    warnings.push(`The total of ₹${cart.total} is over the ₹${cart.budget} limit, so the user must confirm twice.`);
+    warnings.push(`${rupees(cart.total)} is over the ${rupees(cart.budget)} limit, so this order needs a second yes.`);
   }
   if (cart.total > HIGH_VALUE_LIMIT) {
-    warnings.push(`The total of ₹${cart.total} is above ₹${HIGH_VALUE_LIMIT}, so the user must confirm twice.`);
+    warnings.push(`${rupees(cart.total)} is above ${rupees(HIGH_VALUE_LIMIT)}, so this order needs a second yes.`);
   }
   return {
     restaurant: cart.restaurant && {
@@ -125,7 +125,35 @@ export async function viewCart(db: Db, userId: string): Promise<CartView> {
   return toCartView(await loadCart(db, userId));
 }
 
+/**
+ * Keeps limits the user stated in chat with the cart, apart from the profile, so a later
+ * profile edit still takes effect. This commits on its own: if the dish or the preview is then
+ * refused, the allergy that refused it is remembered, and an older confirmation id fails too.
+ */
+export async function saveStated(db: Db, userId: string, stated: PreviewInput): Promise<void> {
+  if (!stated.diet && !stated.exclude_allergens?.length && stated.max_total === undefined) return;
+  await db.transaction(async (tx) => {
+    await lockCart(tx, userId);
+    const { row } = await loadCart(tx, userId);
+    const extra = combineRules(
+      { diet: "nonveg", allergens: [] },
+      { diet: row.extraDiet, allergens: row.extraAllergens },
+      { diet: stated.diet, allergens: stated.exclude_allergens },
+    );
+    await tx
+      .update(carts)
+      .set({
+        extraDiet: extra.diet,
+        extraAllergens: extra.allergens,
+        extraMaxTotal: stated.max_total === undefined ? row.extraMaxTotal : Math.floor(stated.max_total),
+        updatedAt: new Date(),
+      })
+      .where(eq(carts.userId, userId));
+  });
+}
+
 export async function addToCart(db: Db, userId: string, input: AddToCartInput): Promise<CartView> {
+  await saveStated(db, userId, input);
   return db.transaction(async (tx) => {
     await lockCart(tx, userId);
     const cart = await loadCart(tx, userId);
@@ -137,11 +165,7 @@ export async function addToCart(db: Db, userId: string, input: AddToCartInput): 
     if (!found) throw new DomainError("NOT_FOUND", `There is no dish ${input.dish_id}.`);
     const { dish, restaurant } = found;
 
-    const stated = [
-      { diet: cart.row.extraDiet, allergens: cart.row.extraAllergens },
-      { diet: input.diet, allergens: input.exclude_allergens },
-    ];
-    const violations = checkDish(dish, combineRules(cart.profile, ...stated));
+    const violations = checkDish(dish, cart.rules);
     const worst = violations.find((v) => v.code === "ALLERGEN") ?? violations[0];
     if (worst) {
       throw new DomainError(worst.code === "ALLERGEN" ? "ALLERGEN_BLOCKED" : "DIET_BLOCKED", `Not added. ${worst.message}`, {
@@ -174,18 +198,7 @@ export async function addToCart(db: Db, userId: string, input: AddToCartInput): 
         target: [cartItems.userId, cartItems.dishId],
         set: { quantity: sql`${cartItems.quantity} + ${input.quantity}` },
       });
-    // Saved without the profile, so a later profile edit takes effect on this cart too.
-    const extra = combineRules({ diet: "nonveg", allergens: [] }, ...stated);
-    await tx
-      .update(carts)
-      .set({
-        restaurantId: restaurant.id,
-        extraDiet: extra.diet,
-        extraAllergens: extra.allergens,
-        extraMaxTotal: input.max_total === undefined ? cart.row.extraMaxTotal : Math.floor(input.max_total),
-        updatedAt: new Date(),
-      })
-      .where(eq(carts.userId, userId));
+    await tx.update(carts).set({ restaurantId: restaurant.id, updatedAt: new Date() }).where(eq(carts.userId, userId));
     return toCartView(await loadCart(tx, userId));
   });
 }

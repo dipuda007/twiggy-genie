@@ -5,7 +5,7 @@ import type { AuthedUser } from "../auth/tokens";
 import type { Db } from "../db/client";
 import { orderItems, orders, profiles, restaurants, users } from "../db/schema";
 import { normalizeAllergens } from "../domain/allergens";
-import { CITIES, type City, findArea, parseCity } from "../domain/cities";
+import { AREAS, CITIES, type City, findArea, parseCity } from "../domain/cities";
 import { DIETS } from "../domain/guards";
 import { DomainError } from "../errors";
 import { newId } from "../ids";
@@ -34,7 +34,7 @@ export const profileInput = z.object({
 export const signupInput = profileInput.extend({
   name: z.string().trim().min(1).max(80),
   email: z.string().trim().toLowerCase().pipe(z.email()),
-  password: z.string().min(8).max(200),
+  password: z.string().min(8, "Use at least 8 characters.").max(200),
 });
 
 /** Body of POST /api/eval/token. Only the diet is required, so a partial test profile still works. */
@@ -54,6 +54,10 @@ type ProfileFields = z.output<typeof profileInput>;
 
 function toRow(fields: ProfileFields) {
   const area = findArea(fields.city, fields.area);
+  if (!area) {
+    const names = AREAS[fields.city].map((a) => a.name).join(", ");
+    throw new DomainError("INVALID_INPUT", `In ${fields.city}, Twiggy delivers to ${names}.`);
+  }
   return {
     diet: fields.diet,
     allergens: normalizeAllergens(fields.allergens),
@@ -98,7 +102,7 @@ export async function signUp(db: Db, input: z.output<typeof signupInput>): Promi
 
 export async function createEvalUser(db: Db, input: z.output<typeof evalProfileInput>): Promise<string> {
   const id = newId("usr");
-  const area = findArea(input.city).name;
+  const area = AREAS[input.city][0].name;
   await db.transaction(async (tx) => {
     await tx.insert(users).values({ id, email: `${id}@eval.invalid`, name: "Test user", isEval: true });
     await tx.insert(profiles).values({
@@ -128,6 +132,8 @@ export async function getProfile(db: Db, userId: string): Promise<ProfileRow> {
 export async function updateProfile(db: Db, userId: string, patch: Partial<ProfileFields>): Promise<ProfileRow> {
   const current = await getProfile(db, userId);
   const merged: ProfileFields = { ...profileView(current), city: current.city as City, ...patch };
+  // Moving to another city without naming an area starts at that city's first one.
+  if (merged.city !== current.city && patch.area === undefined) merged.area = AREAS[merged.city][0].name;
   const [row] = await db.update(profiles).set(toRow(merged)).where(eq(profiles.userId, userId)).returning();
   if (!row) throw new DomainError("NOT_FOUND", "This user has no profile.");
   return row;

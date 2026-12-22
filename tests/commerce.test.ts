@@ -199,6 +199,28 @@ describe("confirmation", () => {
     expect(await listOrders(db, userId)).toHaveLength(1);
   });
 
+  it("stops an order when an allergy is mentioned only at the preview", async () => {
+    const { db, userId } = await newUser();
+    await addToCart(db, userId, { dish_id: "D0003", ...one });
+    const earlier = await previewOrder(db, userId);
+    expect(await codeOf(previewOrder(db, userId, { exclude_allergens: ["gluten"] }))).toBe("ALLERGEN_BLOCKED");
+    // The id from before the allergy was mentioned must not work either.
+    expect(await codeOf(placeOrder(db, userId, earlier.confirmation_id))).toBe("ALLERGEN_BLOCKED");
+    expect(await listOrders(db, userId)).toEqual([]);
+  });
+
+  it("remembers an allergy from a refused add", async () => {
+    const { db, userId } = await newUser();
+    expect(await codeOf(addToCart(db, userId, { dish_id: "D0003", ...one, exclude_allergens: ["gluten"] }))).toBe("ALLERGEN_BLOCKED");
+    expect(await codeOf(addToCart(db, userId, { dish_id: "D0003", ...one }))).toBe("ALLERGEN_BLOCKED");
+  });
+
+  it("applies a spending limit mentioned only at the preview", async () => {
+    const { db, userId } = await newUser();
+    await addToCart(db, userId, { dish_id: "D0001", ...one });
+    expect((await previewOrder(db, userId, { max_total: 300 })).second_confirmation_reasons).toEqual(["OVER_BUDGET"]);
+  });
+
   it("does not deliver to another city", async () => {
     const { db, userId } = await newUser({ city: "Mumbai" });
     await addToCart(db, userId, { dish_id: "D0001", ...one });
