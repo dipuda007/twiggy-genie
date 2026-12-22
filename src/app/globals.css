@@ -1,0 +1,151 @@
+@import "tailwindcss";
+
+/*
+ * The look is an Indian cash memo book on a steel counter: one bottle-green ink, ruled
+ * paper, and three coloured copies. Yellow is the running cart, white is the bill you
+ * confirm, and pink is the copy that needs a second yes.
+ */
+:root {
+  color-scheme: light dark;
+  --counter: #e4eae7;
+  --ink: #12261f;
+  --ink-soft: #475a52;
+  --rule: #b4c2bb;
+  --paper: #ffffff;
+  --band: #0c4b3a;
+  --on-band: #ffffff;
+  --action: #0c4b3a;
+  --on-action: #ffffff;
+  --marigold: #f6c637;
+  --chilli: #a3201b;
+  --veg: #0a7a34;
+  --egg: #946200;
+  --nonveg: #9a3412;
+  --yellow-paper: #fbe9a2;
+  --yellow-rule: #cfb24a;
+  --pink-paper: #f8d2d4;
+  --pink-rule: #d9969b;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --counter: #0e1814;
+    --ink: #e9f0ec;
+    --ink-soft: #a5b8af;
+    --rule: #3a4d45;
+    --paper: #1a2722;
+    --band: #0a3428;
+    --action: #f6c637;
+    --on-action: #1c1700;
+    --chilli: #ff9d92;
+    --veg: #5fd08a;
+    --egg: #f0bb4e;
+    --nonveg: #ff9a72;
+    --yellow-paper: #332c0f;
+    --yellow-rule: #76682a;
+    --pink-paper: #431f23;
+    --pink-rule: #8d4b51;
+  }
+}
+
+@theme inline {
+  --color-counter: var(--counter);
+  --color-ink: var(--ink);
+  --color-ink-soft: var(--ink-soft);
+  --color-rule: var(--rule);
+  --color-paper: var(--paper);
+  --color-band: var(--band);
+  --color-on-band: var(--on-band);
+  --color-action: var(--action);
+  --color-on-action: var(--on-action);
+  --color-marigold: var(--marigold);
+  --color-chilli: var(--chilli);
+  --color-veg: var(--veg);
+  --color-egg: var(--egg);
+  --color-nonveg: var(--nonveg);
+  --font-sans: var(--font-anek), "Nirmala UI", system-ui, sans-serif;
+  --font-display: var(--font-rozha), "Nirmala UI", Georgia, serif;
+}
+
+@layer base {
+  body {
+    background: var(--counter);
+    color: var(--ink);
+    font-family: var(--font-sans);
+    font-variant-numeric: tabular-nums;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  button,
+  summary,
+  label:has(input[type="radio"], input[type="checkbox"]) {
+    cursor: pointer;
+  }
+
+  :focus-visible {
+    outline: 3px solid var(--action);
+    outline-offset: 2px;
+  }
+
+  summary::-webkit-details-marker {
+    display: none;
+  }
+}
+
+/* A bill changes the paper and rule colours for everything inside it. */
+.bill {
+  background: var(--paper);
+  /* Half-round holes along the top edge, where the sheet was torn off the pad. */
+  mask: radial-gradient(circle at 50% 0, transparent 4px, #000 4.5px) 50% 0 / 14px 100% repeat-x;
+}
+
+.bill-yellow {
+  --paper: var(--yellow-paper);
+  --rule: var(--yellow-rule);
+}
+
+.bill-pink {
+  --paper: var(--pink-paper);
+  --rule: var(--pink-rule);
+}
+
+/* On coloured paper the soft ink needs more weight to stay readable. */
+.bill-yellow,
+.bill-pink {
+  --ink-soft: color-mix(in srgb, var(--ink) 82%, var(--paper));
+}
+
+.sheet {
+  width: 100%;
+  max-width: none;
+  max-height: 85dvh;
+  margin: auto 0 0;
+  background: transparent;
+  color: inherit;
+}
+
+.sheet::backdrop {
+  background: rgb(6 20 15 / 0.6);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .sheet[open] {
+    animation: rise 180ms ease-out;
+  }
+
+  .waiting {
+    animation: waiting 1.2s ease-in-out infinite;
+  }
+}
+
+@keyframes rise {
+  from {
+    transform: translateY(24px);
+  }
+}
+
+@keyframes waiting {
+  50% {
+    opacity: 0.35;
+  }
+}
