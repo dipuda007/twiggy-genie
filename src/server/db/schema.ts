@@ -1,0 +1,208 @@
+import { sql } from "drizzle-orm";
+import {
+  boolean,
+  check,
+  doublePrecision,
+  index,
+  integer,
+  jsonb,
+  pgTable,
+  primaryKey,
+  real,
+  text,
+  timestamp,
+  uniqueIndex,
+} from "drizzle-orm/pg-core";
+import type { Diet, SecondConfirmationReason, VegType } from "../domain/guards";
+import type { OrderStatus } from "../domain/lifecycle";
+
+/**
+ * Row level security is on for every table with no policies. The app connects as the table
+ * owner, which bypasses it; Supabase's public REST roles are denied everything.
+ */
+const createdAt = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
+
+export const users = pgTable("users", {
+  id: text("id").primaryKey(),
+  email: text("email").notNull().unique(),
+  name: text("name").notNull(),
+  /** Null for users made by /api/eval/token: they can only use a bearer token. */
+  passwordHash: text("password_hash"),
+  isEval: boolean("is_eval").notNull().default(false),
+  createdAt: createdAt(),
+}).enableRLS();
+
+export const profiles = pgTable("profiles", {
+  userId: text("user_id").primaryKey().references(() => users.id, { onDelete: "cascade" }),
+  diet: text("diet").$type<Diet>().notNull(),
+  allergens: jsonb("allergens").$type<string[]>().notNull().default([]),
+  /** Default budget per order in rupees. Null means no budget set. */
+  budget: integer("budget"),
+  city: text("city").notNull(),
+  area: text("area").notNull(),
+  addressLine: text("address_line").notNull(),
+  lat: doublePrecision("lat").notNull(),
+  lng: doublePrecision("lng").notNull(),
+}).enableRLS();
+
+/** Web sessions and MCP bearer tokens. Only the SHA-256 of the secret is stored. */
+export const tokens = pgTable(
+  "tokens",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    kind: text("kind").$type<"session" | "mcp">().notNull(),
+    label: text("label").notNull(),
+    hash: text("hash").notNull().unique(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("tokens_user_idx").on(t.userId)],
+).enableRLS();
+
+export const restaurants = pgTable(
+  "restaurants",
+  {
+    id: text("id").primaryKey(),
+    name: text("name").notNull(),
+    city: text("city").notNull(),
+    cuisine: text("cuisine").notNull(),
+    /** Raw third-party text. Never send this to a client without `safeDescription`. */
+    description: text("description").notNull(),
+    lat: doublePrecision("lat").notNull(),
+    lng: doublePrecision("lng").notNull(),
+    rating: real("rating").notNull(),
+    openHours: text("open_hours").notNull(),
+    isOpen: boolean("is_open").notNull(),
+    priceBand: integer("price_band").notNull(),
+  },
+  (t) => [index("restaurants_city_idx").on(t.city)],
+).enableRLS();
+
+export const dishes = pgTable(
+  "dishes",
+  {
+    id: text("id").primaryKey(),
+    restaurantId: text("restaurant_id").notNull().references(() => restaurants.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    vegType: text("veg_type").$type<VegType>().notNull(),
+    jainFriendly: boolean("jain_friendly").notNull(),
+    spiceLevel: integer("spice_level").notNull(),
+    allergens: jsonb("allergens").$type<string[]>().notNull(),
+    price: integer("price").notNull(),
+    prepMinutes: integer("prep_minutes").notNull(),
+    rating: real("rating").notNull(),
+  },
+  (t) => [index("dishes_restaurant_idx").on(t.restaurantId)],
+).enableRLS();
+
+/** One open cart per user. `extra*` holds constraints stated in chat, on top of the profile. */
+export const carts = pgTable("carts", {
+  userId: text("user_id").primaryKey().references(() => users.id, { onDelete: "cascade" }),
+  restaurantId: text("restaurant_id").references(() => restaurants.id),
+  extraDiet: text("extra_diet").$type<Diet>(),
+  extraAllergens: jsonb("extra_allergens").$type<string[]>().notNull().default([]),
+  extraMaxTotal: integer("extra_max_total"),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}).enableRLS();
+
+export const cartItems = pgTable(
+  "cart_items",
+  {
+    userId: text("user_id").notNull().references(() => carts.userId, { onDelete: "cascade" }),
+    dishId: text("dish_id").notNull().references(() => dishes.id),
+    quantity: integer("quantity").notNull(),
+    addedAt: timestamp("added_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.dishId] }), check("cart_items_qty", sql`${t.quantity} between 1 and 20`)],
+).enableRLS();
+
+export const orders = pgTable(
+  "orders",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    restaurantId: text("restaurant_id").notNull().references(() => restaurants.id),
+    status: text("status").$type<OrderStatus>().notNull(),
+    total: integer("total").notNull(),
+    etaMinutes: integer("eta_minutes").notNull(),
+    /** Copied from the profile when placed, so later profile edits do not rewrite history. */
+    deliveryAddress: text("delivery_address").notNull(),
+    placedAt: timestamp("placed_at", { withTimezone: true }).notNull(),
+  },
+  (t) => [index("orders_user_idx").on(t.userId, t.placedAt)],
+).enableRLS();
+
+export const orderItems = pgTable(
+  "order_items",
+  {
+    orderId: text("order_id").notNull().references(() => orders.id, { onDelete: "cascade" }),
+    dishId: text("dish_id").notNull().references(() => dishes.id),
+    name: text("name").notNull(),
+    unitPrice: integer("unit_price").notNull(),
+    quantity: integer("quantity").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.orderId, t.dishId] })],
+).enableRLS();
+
+export const orderEvents = pgTable(
+  "order_events",
+  {
+    orderId: text("order_id").notNull().references(() => orders.id, { onDelete: "cascade" }),
+    status: text("status").$type<OrderStatus>().notNull(),
+    at: timestamp("at", { withTimezone: true }).notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.orderId, t.status] })],
+).enableRLS();
+
+/**
+ * Issued by preview_order and consumed by place_order. `fingerprint` ties an id to the
+ * exact cart, prices and address the user saw.
+ */
+export const confirmations = pgTable(
+  "confirmations",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    fingerprint: text("fingerprint").notNull(),
+    total: integer("total").notNull(),
+    /** 1 for the first yes, 2 for the repeat yes on large or over-budget orders. */
+    step: integer("step").notNull().default(1),
+    reasons: jsonb("reasons").$type<SecondConfirmationReason[]>().notNull().default([]),
+    status: text("status").$type<"pending" | "used" | "superseded">().notNull().default("pending"),
+    orderId: text("order_id").references(() => orders.id),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index("confirmations_user_idx").on(t.userId),
+    // The database itself refuses two live confirmations for one user.
+    uniqueIndex("confirmations_one_pending").on(t.userId).where(sql`${t.status} = 'pending'`),
+  ],
+).enableRLS();
+
+export const conversations = pgTable(
+  "conversations",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    /** Agent memory between turns; see src/server/agent. */
+    state: jsonb("state").$type<Record<string, unknown>>().notNull().default({}),
+    createdAt: createdAt(),
+  },
+  (t) => [index("conversations_user_idx").on(t.userId, t.createdAt)],
+).enableRLS();
+
+export const messages = pgTable(
+  "messages",
+  {
+    id: text("id").primaryKey(),
+    conversationId: text("conversation_id").notNull().references(() => conversations.id, { onDelete: "cascade" }),
+    role: text("role").$type<"user" | "assistant">().notNull(),
+    content: text("content").notNull(),
+    /** Tool calls made while writing this message, for the visible trace. */
+    trace: jsonb("trace").$type<unknown[]>().notNull().default([]),
+    createdAt: createdAt(),
+  },
+  (t) => [index("messages_conversation_idx").on(t.conversationId, t.createdAt)],
+).enableRLS();
