@@ -57,6 +57,8 @@ type FakeReply = {
   status?: number;
   /** Another finish reason than the normal one. */
   cut?: string;
+  /** Never begins to answer. */
+  silent?: boolean;
 };
 
 export const adds = (dish_id: string): FakeReply => ({ calls: [{ name: "add_to_cart", args: { dish_id, quantity: 1 } }] });
@@ -64,9 +66,10 @@ export const adds = (dish_id: string): FakeReply => ({ calls: [{ name: "add_to_c
 /** Answers model requests from a script, in the streaming format of the real providers. */
 export function fakeModel(script: FakeReply[]) {
   const requests: Array<{ url: string; body: string }> = [];
-  vi.stubGlobal("fetch", async (url: string, init: { body: string }) => {
+  vi.stubGlobal("fetch", async (url: string, init: { body: string; signal: AbortSignal }) => {
     requests.push({ url, body: init.body });
     const next = script.shift() ?? { text: "Done." };
+    if (next.silent) return new Promise((_, reject) => init.signal.addEventListener("abort", () => reject(init.signal.reason)));
     if (next.status) return new Response("", { status: next.status });
     const deltas: object[] = (next.text ?? "").split(/(?<= )/).map((content) => ({ content }));
     next.calls?.forEach(({ name, args }, index) => {

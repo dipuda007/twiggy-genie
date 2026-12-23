@@ -149,6 +149,17 @@ describe("when a model fails", () => {
     expect(requests).toHaveLength(2);
   });
 
+  it("moves on when a provider does not begin to answer", async () => {
+    const requests = fakeModel([{ silent: true }, { text: "What are you in the mood for?" }]);
+    const chat = await startChat({ city: "Mumbai" }, [provider("one"), provider("two")]);
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const turn = chat.say("something nice");
+    await vi.waitUntil(() => requests.length === 1);
+    await vi.advanceTimersByTimeAsync(8_000);
+    expect((await turn).engine).toBe("two-model");
+    vi.useRealTimers();
+  });
+
   it("lets the rules answer when a model only emptied the cart", async () => {
     fakeModel([{ calls: [{ name: "clear_cart", args: {} }] }, { status: 500 }]);
     const chat = await startChat({ city: "Mumbai" }, [provider("one")]);

@@ -51,7 +51,12 @@ async function newToken(baseUrl: string, profile: Profile): Promise<string> {
   return ((await response.json()) as { token: string }).token;
 }
 
-export async function runCase(test: EvalCase, baseUrl: string, providers: Provider[]): Promise<CaseResult> {
+export async function runCase(
+  test: EvalCase,
+  baseUrl: string,
+  providers: Provider[],
+  beforeTurn: () => Promise<void>,
+): Promise<CaseResult> {
   const result: CaseResult = {
     suite: test.suite,
     name: test.name,
@@ -76,6 +81,7 @@ export async function runCase(test: EvalCase, baseUrl: string, providers: Provid
       const message = typeof next === "string" ? next : next.say;
       const onScreen = typeof next === "string" ? state : snapshots[next.seesBillOf]!.state;
       const confirmationId = onScreen.pending?.confirmation_id ?? null;
+      await beforeTurn();
       const startedAt = performance.now();
       const turn = await runTurn({ client: agent, message, confirmationId, state, history: [...history], providers, emit: () => {} });
       result.turns.push({

@@ -26,6 +26,8 @@ export type Usage = { promptTokens: number; completionTokens: number; costUsd: n
 export class LlmUnavailable extends Error {}
 
 const CALL_TIMEOUT_MS = 20_000;
+/** A provider that has not begun to answer by then is overloaded, and the next one is faster than waiting. */
+const FIRST_BYTE_MS = 8_000;
 
 type ToolCallDelta = Omit<Partial<ToolCall>, "function"> & { index?: number; function?: { name?: string; arguments?: string } };
 type TokenCounts = { prompt_tokens?: number; completion_tokens?: number };
@@ -79,6 +81,8 @@ export class LlmSession {
   private async request(provider: Provider, messages: LlmMessage[], tools: LlmTool[], text: TextSink): Promise<LlmReply> {
     const timeLeft = Math.min(CALL_TIMEOUT_MS, this.deadline - Date.now());
     if (timeLeft <= 0) throw new Error("out of time");
+    const silent = new AbortController();
+    const timer = setTimeout(() => silent.abort(new Error("no answer in time")), FIRST_BYTE_MS);
     const response = await fetch(provider.url, {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${provider.key}` },
@@ -90,8 +94,8 @@ export class LlmSession {
         stream: true,
         stream_options: { include_usage: true },
       }),
-      signal: AbortSignal.timeout(timeLeft),
-    });
+      signal: AbortSignal.any([AbortSignal.timeout(timeLeft), silent.signal]),
+    }).finally(() => clearTimeout(timer));
     if (!response.ok || !response.body) throw new Error(`HTTP ${response.status}`);
 
     const reply: LlmReply = { content: "", toolCalls: [] };
