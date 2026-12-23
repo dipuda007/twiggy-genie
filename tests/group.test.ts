@@ -1,5 +1,5 @@
 /** Group orders: friends add dishes through a link, and only the host can order. */
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { PUT as joinRoute } from "@/app/api/groups/[code]/me/route";
 import { PUT as itemRoute } from "@/app/api/groups/[code]/items/[dishId]/route";
 import { GET as viewRoute } from "@/app/api/groups/[code]/route";
@@ -9,7 +9,7 @@ import { closeGroup, friendInput, openGroup, removeFriend, saveFriend, setFriend
 import { getOrder } from "@/server/commerce/orders";
 import { describeProfile } from "@/server/commerce/profile";
 import type { Diet } from "@/server/domain/guards";
-import { startChat, toolsIn } from "./agent-helpers";
+import { fakeModel, provider, startChat, toolsIn } from "./agent-helpers";
 import { codeOf, failure, newUser, setOpen, type TestProfile } from "./helpers";
 
 // All from R001 in Bengaluru.
@@ -235,6 +235,8 @@ describe("over HTTP", () => {
 });
 
 describe("in the chat", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
   async function chatWithFriend() {
     const chat = await startChat({ city: "Bengaluru", budget: 3000 });
     await chat.say("masala dosa");
@@ -263,6 +265,25 @@ describe("in the chat", () => {
     expect(early.text).toContain(`For Asha:\n- 1 x ${dish.name}`);
     expect((await chat.say("yes")).text).toContain("Order placed");
     expect((await chat.latestOrder())?.friends?.[0]?.name).toBe("Asha");
+  });
+
+  it("a model sees friends' dishes but cannot empty a shared cart", async () => {
+    const chat = await startChat({ city: "Bengaluru" }, [provider("one")]);
+    const requests = fakeModel([
+      { calls: [{ name: "add_to_cart", args: { dish_id: DOSA } }] },
+      { text: "Added." },
+      { calls: [{ name: "clear_cart", args: {} }] },
+      { text: "Okay." },
+    ]);
+    await chat.say("a mysore dosa");
+    const shared = await chat.say("share my cart");
+    const code = /grp_[\w-]+/.exec(shared.text)![0];
+    const { db } = await newUser();
+    const secret = await saveFriend(db, code, null, friendInput.parse({ name: "Asha", diet: "nonveg" }));
+    await setFriendItem(db, code, secret, { dish_id: CHICKEN, quantity: 1 });
+    await chat.say("add an idli");
+    expect(requests[2]!.body).toContain("for Asha");
+    expect((await chat.cart()).group?.friends[0]?.items).toHaveLength(1);
   });
 
   it("cannot change what a friend chose", async () => {
