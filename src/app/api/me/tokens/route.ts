@@ -7,7 +7,7 @@ export function GET(req: Request) {
   return respondAs(req, async (db, user) => {
     const rows = await listMcpTokens(db, user.id);
     return {
-      tokens: rows.map((t) => ({ id: t.id, label: t.label, created_at: t.createdAt, expires_at: t.expiresAt })),
+      tokens: rows.map((t) => ({ id: t.id, label: t.label, is_app: t.isApp, created_at: t.createdAt, expires_at: t.expiresAt })),
     };
   });
 }

@@ -2,6 +2,7 @@ import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/
 import { findTokenUser } from "../auth/tokens";
 import { getDb } from "../db/client";
 import { DomainError, errorBody, httpStatus, toDomainError } from "../errors";
+import { originOf, resourceMetadataUrl } from "../oauth/metadata";
 import { rateLimit } from "../rate-limit";
 import { createMcpServer } from "./server";
 
@@ -18,13 +19,19 @@ function withCors(response: Response): Response {
   return response;
 }
 
-function rejected(error: unknown): Response {
+/** Points clients to the address where they learn how to sign the user in. */
+function howToSignIn(req: Request): string {
+  const reason = req.headers.has("authorization") ? 'error="invalid_token", ' : "";
+  return `Bearer ${reason}resource_metadata="${resourceMetadataUrl(originOf(req.headers, req.url))}"`;
+}
+
+function rejected(error: unknown, req: Request): Response {
   const known = toDomainError(error);
   const status = httpStatus(known);
   return withCors(
     Response.json(
       { jsonrpc: "2.0", id: null, error: { code: -32000, message: known.message, data: errorBody(known).error } },
-      { status, headers: status === 401 ? { "WWW-Authenticate": 'Bearer realm="twiggy"' } : {} },
+      { status, headers: status === 401 ? { "WWW-Authenticate": howToSignIn(req) } : {} },
     ),
   );
 }
@@ -38,7 +45,7 @@ export async function handleMcpPost(req: Request): Promise<Response> {
     const token = /^Bearer\s+(.+)$/i.exec(req.headers.get("authorization") ?? "")?.[1]?.trim();
     const user = token ? await findTokenUser(await getDb(), token, "mcp") : null;
     if (!user) {
-      throw new DomainError("UNAUTHORIZED", "Send a valid MCP token as 'Authorization: Bearer <token>'. See the README.");
+      throw new DomainError("UNAUTHORIZED", "Sign in through OAuth, or send a token as 'Authorization: Bearer <token>'. See the README.");
     }
     const body: unknown = await req.json();
     const messages = Array.isArray(body) ? body : [body];
@@ -55,6 +62,6 @@ export async function handleMcpPost(req: Request): Promise<Response> {
     await createMcpServer(user.id, new URL(req.url).origin).connect(transport);
     return withCors(await transport.handleRequest(new Request(req.url, { method: "POST", headers }), { parsedBody: body }));
   } catch (error) {
-    return rejected(error);
+    return rejected(error, req);
   }
 }

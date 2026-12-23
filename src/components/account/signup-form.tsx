@@ -13,9 +13,9 @@ const readBody = (form: FormData) => ({
   ...readProfile(form),
 });
 
-export function SignupForm() {
+export function SignupForm({ next }: { next: string }) {
   return (
-    <AuthForm endpoint="/api/auth/signup" submitLabel="Create account" readBody={readBody}>
+    <AuthForm endpoint="/api/auth/signup" submitLabel="Create account" next={next} readBody={readBody}>
       <Section title="You">
         <TextField label="Name" name="name" required maxLength={80} autoComplete="name" />
         <TextField label="Email" name="email" type="email" required autoComplete="email" />

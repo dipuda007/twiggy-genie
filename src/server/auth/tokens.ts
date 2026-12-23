@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from "node:crypto";
-import { and, desc, eq, gt } from "drizzle-orm";
+import { and, desc, eq, gt, isNotNull, sql } from "drizzle-orm";
 import type { Db } from "../db/client";
 import { tokens, users } from "../db/schema";
 import { newId } from "../ids";
@@ -43,7 +43,14 @@ export async function findTokenUser(db: Db, secret: string, kind: TokenKind): Pr
 
 export async function listMcpTokens(db: Db, userId: string) {
   return db
-    .select({ id: tokens.id, label: tokens.label, createdAt: tokens.createdAt, expiresAt: tokens.expiresAt })
+    .select({
+      id: tokens.id,
+      label: tokens.label,
+      createdAt: tokens.createdAt,
+      isApp: isNotNull(tokens.clientId),
+      // The short-lived access token of an app renews itself until this date.
+      expiresAt: sql<Date>`coalesce(${tokens.refreshExpiresAt}, ${tokens.expiresAt})`.mapWith(tokens.expiresAt),
+    })
     .from(tokens)
     .where(and(eq(tokens.userId, userId), eq(tokens.kind, "mcp")))
     .orderBy(desc(tokens.createdAt));

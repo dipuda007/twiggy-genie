@@ -8,12 +8,14 @@ import { Form } from "../ui/form";
 type Props = {
   endpoint: string;
   submitLabel: string;
+  /** The page to open afterwards, already checked by `returnPath`. */
+  next: string;
   readBody: (form: FormData) => unknown;
   children: ReactNode;
 };
 
-/** Sends the form, then opens the app. Used by log in and sign up. */
-export function AuthForm({ endpoint, submitLabel, readBody, children }: Props) {
+/** Sends the form, then opens the next page. Used by log in and sign up. */
+export function AuthForm({ endpoint, submitLabel, next, readBody, children }: Props) {
   const [error, setError] = useState<unknown>(null);
   const [sending, setSending] = useState(false);
 
@@ -23,7 +25,7 @@ export function AuthForm({ endpoint, submitLabel, readBody, children }: Props) {
     try {
       await api(endpoint, "POST", readBody(new FormData(event.currentTarget)));
       // A full page load, so the server renders everything again with the new cookie.
-      window.location.assign("/");
+      window.location.assign(next);
     } catch (e) {
       setError(e);
       setSending(false);
