@@ -11,6 +11,7 @@ import { coverage, namesRestaurant, queryWords, similarNames, words } from "./te
 import { allergenNotes, type DishRow, type RestaurantRow, toDishView, toRestaurantView } from "./views";
 
 const DISHES_PER_RESTAURANT = 4;
+const ALTERNATIVES = 5;
 /** Prices are whole rupees in an integer column, so 299.99 means 299 and "no limit" values are capped. */
 const toPriceLimit = (rupees: number) => Math.min(Math.floor(rupees), 1_000_000);
 
@@ -41,6 +42,24 @@ function sortCandidates(list: Candidate[], sortBy: SearchInput["sort_by"]): Cand
     eta: (a, b) => a.view.eta_minutes - b.view.eta_minutes,
   };
   return [...list].sort((a, b) => byKey[sortBy ?? "best_match"](a, b) || a.dish.id.localeCompare(b.dish.id));
+}
+
+/**
+ * The rules forbid every match, so this lists the nearest dishes they allow: first those that share
+ * a word with the request, then the same cuisine, then the best rated. A dessert only replaces a
+ * dessert, and whoever asked for a vegetarian dish is not offered crab.
+ */
+function nearestAllowed(open: Candidate[], blocked: Candidate[]): SearchOutput["alternatives"] {
+  const cuisines = new Set(blocked.map((c) => c.restaurant.cuisine));
+  const isNear = (c: Candidate) => Number(cuisines.has(c.restaurant.cuisine));
+  const wantedVeg = blocked.every((c) => c.dish.vegType === "veg");
+  const fitting = open.filter((c) => (isNear(c) || c.restaurant.cuisine !== "Desserts") && (!wantedVeg || c.dish.vegType === "veg"));
+  const names = new Set<string>();
+  return sortCandidates(fitting, "best_match")
+    .sort((a, b) => b.match - a.match || isNear(b) - isNear(a))
+    .filter((c) => !names.has(c.dish.name) && names.add(c.dish.name))
+    .slice(0, ALTERNATIVES)
+    .map((c) => ({ ...c.view, restaurant_id: c.restaurant.id, restaurant_name: c.restaurant.name }));
 }
 
 export async function searchRestaurants(db: Db, userId: string, given: SearchInput): Promise<SearchOutput> {
@@ -81,7 +100,12 @@ export async function searchRestaurants(db: Db, userId: string, given: SearchInp
   const named = query.length > 0 && rows.some((r) => namesRestaurant(query, r.restaurant.name));
 
   let candidates: Candidate[] = [];
+  const allowed: Candidate[] = [];
   for (const { dish, restaurant } of unreadable ? [] : rows) {
+    const view = toDishView(dish, restaurant, profile, rules);
+    if (input.max_eta_minutes !== undefined && view.eta_minutes > input.max_eta_minutes) continue;
+    if (view.orderable) allowed.push({ dish, restaurant, match: coverage(query, dish.name), view });
+
     if (cuisine && words(restaurant.cuisine).join(" ") !== cuisine) continue;
     let dishQuery = query;
     if (named) {
@@ -90,10 +114,7 @@ export async function searchRestaurants(db: Db, userId: string, given: SearchInp
       dishQuery = query.filter((w) => !nameWords.includes(w));
     }
     const match = coverage(dishQuery, `${dish.name} ${restaurant.cuisine} ${dish.vegType}`);
-    if (match === 0) continue;
-    const view = toDishView(dish, restaurant, profile, rules);
-    if (input.max_eta_minutes !== undefined && view.eta_minutes > input.max_eta_minutes) continue;
-    candidates.push({ dish, restaurant, match, view });
+    if (match > 0) candidates.push({ dish, restaurant, match, view });
   }
 
   const best = Math.max(0, ...candidates.map((c) => c.match));
@@ -124,8 +145,11 @@ export async function searchRestaurants(db: Db, userId: string, given: SearchInp
   }
 
   if (closed.size > 0) notes.push(`Closed right now and not taking orders: ${[...closed.values()].slice(0, 3).join(", ")}.`);
-  if (byRestaurant.size === 0 && blocked.size > 0) {
-    notes.push("Every match breaks the diet or allergen rules. Explain why and offer an alternative.");
+  const allBlocked = byRestaurant.size === 0 && blocked.size > 0;
+  if (allBlocked) {
+    notes.push("Every match breaks the diet or allergen rules. Explain why and offer one of the alternatives.");
+  } else if (cuisine && candidates.length === 0 && !(await cuisinesIn(db, profile.city)).includes(cuisine)) {
+    notes.push(`No restaurant in ${profile.city} serves ${input.cuisine} food. Say so and offer something else.`);
   } else if (byRestaurant.size === 0 && closed.size === 0) {
     notes.push("Nothing matches. query looks for dish, cuisine and restaurant names; use the other arguments for price, spice, time and diet.");
   }
@@ -139,9 +163,15 @@ export async function searchRestaurants(db: Db, userId: string, given: SearchInp
     })),
     total_restaurants: byRestaurant.size,
     blocked_matches: [...blocked.values()],
+    alternatives: allBlocked ? nearestAllowed(allowed, candidates) : [],
     name_suggestions: suggestions,
     notes,
   };
+}
+
+async function cuisinesIn(db: Db, city: string): Promise<string[]> {
+  const found = await db.selectDistinct({ cuisine: restaurants.cuisine }).from(restaurants).where(eq(restaurants.city, city));
+  return found.map((r) => words(r.cuisine).join(" "));
 }
 
 async function suggestNames(db: Db, city: string, query: string[]): Promise<string[]> {

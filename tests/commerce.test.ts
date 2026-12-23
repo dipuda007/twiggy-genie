@@ -34,6 +34,44 @@ describe("search", () => {
     expect(result.blocked_matches[0]?.reason).toContain("shellfish");
   });
 
+  it("offers the nearest allowed dishes when every match is blocked, within the other limits", async () => {
+    const { db, userId } = await newUser({ diet: "veg", allergens: ["peanut"], city: "Mumbai" });
+    const { alternatives } = await searchRestaurants(db, userId, { query: "chicken biryani", max_price: 400, max_eta_minutes: 60 });
+    expect(alternatives[0]?.name).toMatch(/biryani/i);
+    expect(new Set(alternatives.map((d) => d.name)).size).toBe(alternatives.length);
+    for (const dish of alternatives) {
+      expect(dish).toMatchObject({ veg_type: "veg", orderable: true });
+      expect(dish.allergens).not.toContain("peanut");
+      expect(dish.price).toBeLessThanOrEqual(400);
+      expect(dish.eta_minutes).toBeLessThanOrEqual(60);
+    }
+  });
+
+  it("offers a vegetarian dish for a vegetarian dish", async () => {
+    const { db, userId } = await newUser({ allergens: ["dairy"], city: "Delhi" });
+    const { alternatives } = await searchRestaurants(db, userId, { query: "paneer butter masala" });
+    expect(alternatives.length).toBeGreaterThan(0);
+    expect(alternatives.filter((dish) => dish.veg_type !== "veg")).toEqual([]);
+  });
+
+  it("says when a city has no restaurant of that kind", async () => {
+    const { db, userId } = await newUser({ city: "Hyderabad" });
+    expect((await searchRestaurants(db, userId, { cuisine: "Chinese" })).notes.join()).toContain("No restaurant in Hyderabad serves Chinese food");
+    const tooCheap = await searchRestaurants(db, userId, { cuisine: "Biryani", max_price: 1 });
+    expect(tooCheap.notes.join()).not.toContain("No restaurant in");
+  });
+
+  it("offers a meal for a blocked meal, and no alternatives when something matches", async () => {
+    const { db, userId } = await newUser({ allergens: ["soy"], city: "Delhi" });
+    const blocked = await searchRestaurants(db, userId, { cuisine: "Chinese" });
+    expect(blocked.blocked_matches[0]?.reason).toContain("soy");
+    expect(blocked.alternatives.length).toBeGreaterThan(0);
+    const { restaurants: sweets } = await searchRestaurants(db, userId, { cuisine: "Desserts", limit: 20 });
+    const places = sweets.map((r) => r.restaurant_id);
+    expect(blocked.alternatives.filter((d) => places.includes(d.restaurant_id))).toEqual([]);
+    expect((await searchRestaurants(db, userId, { query: "biryani" })).alternatives).toEqual([]);
+  });
+
   it("finds plural and partial dish names", async () => {
     const { db, userId } = await newUser({ city: "Mumbai" });
     const result = await searchRestaurants(db, userId, { query: "chicken biryanis for two" });

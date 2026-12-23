@@ -78,6 +78,7 @@ export function createMcpServer(userId: string, origin: string): McpServer {
     description:
       "Find restaurants in the user's city together with dishes that match. Results already respect the user's diet and allergens. " +
       "Matches that break them are listed in blocked_matches, so you can explain a refusal. " +
+      "When all of them do, alternatives lists the closest dishes that are allowed. " +
       "A diet or allergens passed here are remembered for the current cart.",
     input: s.searchInput,
     output: s.searchOutput,
