@@ -53,9 +53,20 @@ describe("allergens", () => {
     expect(unverifiableAllergens(list)).toEqual(["sesame"]);
   });
 
-  it("adds nothing to dataset labels except fish", () => {
-    const added = new Set(rawDishes.flatMap((d) => effectiveAllergens(d).filter((a) => !d.allergens.includes(a))));
-    expect([...added]).toEqual(["fish"]);
+  it("adds two labels that the dataset leaves out: fish, and the wheat in Bhel Puri", () => {
+    const added = rawDishes.flatMap((d) =>
+      effectiveAllergens(d).filter((a) => !d.allergens.includes(a)).map((a) => `${a} in ${d.name.replace(/ \(.*/, "")}`),
+    );
+    expect([...new Set(added)].sort()).toEqual(["fish in Fish Fry", "gluten in Bhel Puri"]);
+  });
+
+  it.each([
+    [["peanats"], ["peanut"]],
+    [["glutan"], ["gluten"]],
+    [["shelfish"], ["shellfish"]],
+    [["milkk", "cashue"], ["dairy", "tree_nut"]],
+  ])("understands misspelled allergens: %j", (written, expected) => {
+    expect(normalizeAllergens(written)).toEqual(expected);
   });
 });
 

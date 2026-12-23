@@ -14,18 +14,18 @@ export type KnownAllergen = (typeof KNOWN_ALLERGENS)[number];
 /** Single words and joined pairs ("tree nut" is looked up as "treenut"). */
 const WORDS: Record<KnownAllergen, string> = {
   peanut:
-    "peanut penut peenut groundnut monkeynut peanutbutter moongfali mungfali moongphali mungphali singdana shengdana " +
+    "peanut penut peenut pnut groundnut monkeynut peanutbutter moongfali mungfali moongphali mungphali singdana shengdana " +
     "मूंगफली मूँगफली मुंगफली शेंगदाणा",
   tree_nut:
-    "treenut cashew cashewnut kaju almond almondmilk badam walnut akhrot pistachio pista hazelnut pecan macadamia macadamianut " +
+    "treenut dryfruit cashew cashue cashewnut kaju kajoo almond almondmilk badam badaam walnut chestnut akhrot pistachio pista hazelnut pecan macadamia macadamianut " +
     "pinenut brazilnut काजू बादाम अखरोट पिस्ता",
   dairy:
-    "dairy diary milk lactose casein whey cheese paneer butter ghee curd dahi yogurt yoghurt cream malai makhan makkhan doodh " +
+    "dairy diary milk mlik lactose casein whey cheese cheez paneer panir butter ghee curd dahi yogurt yoghurt cream malai makhan makkhan doodh dudh " +
     "khoya mawa buttermilk दूध दही पनीर मक्खन घी मलाई डेयरी",
   gluten:
-    "gluten wheat maida atta suji sooji rava semolina barley rye seitan celiac coeliac gehu gehun गेहूं गेहूँ मैदा आटा सूजी ग्लूटेन",
-  soy: "soy soya soybean soyabean soymilk soyamilk soysauce tofu edamame miso सोया",
-  egg: "egg anda ande eggwhite eggyolk mayonnaise mayo अंडा अंडे अण्डा अण्डे",
+    "gluten wheat maida atta suji sooji rava semolina barley rye seitan celiac coeliac gehu gehun gehoon गेहूं गेहूँ मैदा आटा सूजी ग्लूटेन",
+  soy: "soy soi soya soiya soybean soyabean soymilk soyamilk soysauce tofu edamame miso सोया",
+  egg: "egg eggz anda ande andey anday eggwhite eggyolk mayonnaise mayo अंडा अंडे अण्डा अण्डे",
   shellfish:
     "shellfish seafood crustacean prawn shrimp crab lobster crayfish squid oyster clam mussel scallop jhinga jheenga kekda " +
     "झींगा झींगे केकड़ा",
@@ -37,7 +37,7 @@ for (const label of KNOWN_ALLERGENS) {
   for (const word of WORDS[label].split(" ")) LOOKUP.set(word, [...(LOOKUP.get(word) ?? []), label]);
 }
 // A bare "nuts" may mean either kind, so it counts as both.
-for (const word of ["nut", "nuts", "नट्स", "मेवा"]) LOOKUP.set(word, ["peanut", "tree_nut"]);
+for (const word of ["nut", "nuts", "nutz", "नट्स", "मेवा"]) LOOKUP.set(word, ["peanut", "tree_nut"]);
 
 /** Words around an allergen that say nothing about which one it is. */
 const FILLER = new Set(
@@ -52,6 +52,41 @@ function tokens(text: string): string[] {
 
 function lookup(word: string): KnownAllergen[] | undefined {
   return LOOKUP.get(word) ?? LOOKUP.get(word.replace(/s$/, "")) ?? LOOKUP.get(word.replace(/es$/, ""));
+}
+
+/** "milkk" and "shelfish" only differ in how often a letter is repeated. */
+const squeeze = (word: string) => word.replace(/(.)\1+/g, "$1");
+
+/** Letters to add, drop, change or swap with their neighbour to get from one word to the other. */
+function typosBetween(a: string, b: string): number {
+  const rows = [...Array(a.length + 1)].map((_, i) => [i, ...Array<number>(b.length).fill(0)]);
+  for (let j = 0; j <= b.length; j++) rows[0]![j] = j;
+  for (let i = 1; i <= a.length; i++) {
+    for (let j = 1; j <= b.length; j++) {
+      const same = a[i - 1] === b[j - 1] ? 0 : 1;
+      let best = Math.min(rows[i - 1]![j]! + 1, rows[i]![j - 1]! + 1, rows[i - 1]![j - 1]! + same);
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) best = Math.min(best, rows[i - 2]![j - 2]! + 1);
+      rows[i]![j] = best;
+    }
+  }
+  return rows[a.length]![b.length]!;
+}
+
+/**
+ * The known word a misspelled one stands for: "peanats", "glutan". Only for text that is about
+ * allergens, because "daily" is one letter away from "dairy". Short words are too easy to mix up.
+ */
+export function closestAllergenWord(word: string): string | null {
+  const plain = word.toLowerCase().replace(/(?<=..)(?:e?s)+$/, "");
+  const repeated = [...LOOKUP.keys()].find((known) => squeeze(known) === squeeze(plain) || squeeze(known) === squeeze(word));
+  if (repeated) return repeated;
+  if (plain.length < 5) return null;
+  const close = [...LOOKUP.keys()]
+    .filter((known) => known.length >= 5)
+    .map((known) => ({ known, typos: Math.min(typosBetween(plain, known), typosBetween(word, known)) }))
+    .filter(({ known, typos }) => typos === 1 || (typos === 2 && plain.length >= 7 && known[0] === plain[0]))
+    .sort((a, b) => a.typos - b.typos);
+  return close[0]?.known ?? null;
 }
 
 /** Every known allergen named anywhere in the text. */
@@ -71,9 +106,10 @@ export function findAllergens(text: string): KnownAllergen[] {
 export function normalizeAllergens(raw: readonly string[]): string[] {
   const out = new Set<string>();
   for (const part of raw.flatMap((item) => item.split(/[,;/&+]|\band\b|\bor\b|\baur\b/i))) {
-    const known = findAllergens(part);
-    known.forEach((a) => out.add(a));
     const rest = tokens(part).filter((w) => !FILLER.has(w));
+    const exact = findAllergens(part);
+    const known = exact.length > 0 ? exact : rest.flatMap((word) => lookup(closestAllergenWord(word) ?? "") ?? []);
+    known.forEach((a) => out.add(a));
     if (known.length === 0 && rest.length > 0) out.add(rest.join("_"));
   }
   return [...out].sort();
@@ -92,11 +128,13 @@ const NAME_HINTS: Array<[RegExp, KnownAllergen]> = [
   [/\begg\b/i, "egg"],
   [/\b(prawn|crab|shrimp|lobster)/i, "shellfish"],
   [/\bfish\b/i, "fish"],
+  // Puris are made of wheat, but only Pani Puri has the label. Bhel Puri does not.
+  [/\bpuri\b/i, "gluten"],
 ];
 
 /**
- * Labelled allergens plus anything the dish name gives away. In dataset v1 the only
- * addition is `fish`; the rest is a safety net for a mislabelled menu item.
+ * Labelled allergens plus anything the dish name gives away. In dataset v1 that adds `fish` to
+ * Fish Fry and `gluten` to Bhel Puri. The rest is a safety net for a mislabelled menu item.
  */
 export function effectiveAllergens(dish: { name: string; allergens: readonly string[] }): string[] {
   const out = new Set<string>(dish.allergens);
