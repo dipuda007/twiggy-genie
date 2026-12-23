@@ -51,7 +51,13 @@ function inSmallPieces(text: string): ReadableStream<Uint8Array> {
 }
 
 type FakeCall = { name: string; args: unknown };
-type FakeReply = { text?: string; calls?: FakeCall[]; status?: number };
+type FakeReply = {
+  text?: string;
+  calls?: FakeCall[];
+  status?: number;
+  /** Another finish reason than the normal one. */
+  cut?: string;
+};
 
 export const adds = (dish_id: string): FakeReply => ({ calls: [{ name: "add_to_cart", args: { dish_id, quantity: 1 } }] });
 
@@ -70,8 +76,9 @@ export function fakeModel(script: FakeReply[]) {
       deltas.push({ tool_calls: [{ index, function: { arguments: json.slice(5) } }] });
     });
     const chunks = deltas.map((delta) => ({ choices: [{ delta }] }));
+    const end = { choices: [{ delta: {}, finish_reason: next.cut ?? (next.calls ? "tool_calls" : "stop") }] };
     const usage = { choices: [], usage: { prompt_tokens: 1000, completion_tokens: 100 } };
-    const lines = [": keep-alive", ...[...chunks, usage].map((c) => `data: ${JSON.stringify(c)}`), "data: [DONE]"];
+    const lines = [": keep-alive", ...[...chunks, end, usage].map((c) => `data: ${JSON.stringify(c)}`), "data: [DONE]"];
     return new Response(inSmallPieces(lines.join("\n\n")));
   });
   return requests;

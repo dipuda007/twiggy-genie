@@ -66,14 +66,16 @@ export async function runModel({ client, gate, llm, cart, parsed, decision, mess
 
   for (let round = 0; round < MAX_ROUNDS; round++) {
     let first = true;
-    // What a model says in a new round starts a new paragraph.
+    const saidBefore = writer.text;
+    // What a model says in a new round starts a new paragraph. "Let me look" is worth saying once.
     const say = (sentence: string) => {
+      if (saidBefore.includes(sentence.trim())) return;
       if (first) writer.paragraph(sentence.trimStart());
       else writer.say(sentence);
       first = false;
     };
     const filter = new ClaimFilter(say, gate);
-    const { content, toolCalls } = await llm.complete(messages, tools, (delta) => filter.push(delta));
+    const { content, toolCalls } = await llm.complete(messages, tools, filter);
     filter.end();
     if (toolCalls.length === 0) return;
     messages.push({ role: "assistant", content, tool_calls: toolCalls });

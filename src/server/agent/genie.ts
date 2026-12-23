@@ -7,12 +7,12 @@ import type { CartView } from "../mcp/schemas";
 import { answerByCode } from "./by-code";
 import { acceptQuestion, confirmOrder, decline, showNewBill } from "./by-code/yes-no";
 import { removeForbidden } from "./cart-rules";
-import { readMessage, settle } from "./context";
+import { EDITS, readMessage, settle } from "./context";
 import type { ChatEvent, TraceStep } from "./events";
 import { ToolGate } from "./gate";
 import { LlmSession, LlmUnavailable, type Usage } from "./llm";
 import { type PastMessage, runModel } from "./model-engine";
-import { notesFor } from "./notes";
+import { adoptedNote, notesFor } from "./notes";
 import { type Decision, decideTurn } from "./policy";
 import type { Provider } from "./providers";
 import type { Parsed } from "./reader/understand";
@@ -81,6 +81,7 @@ export async function runTurn(input: TurnInput): Promise<TurnResult> {
     else if (!model) answer = await runRules(gate, gate.cart ?? cart, parsed, !input.state.asked);
   }
   writer.paragraph(answer?.text ?? "");
+  writer.paragraph(adoptedNote(gate.adopted));
   await showBill(gate, writer, decision, parsed);
 
   state.asked = !state.pending && writer.text.includes("?");
@@ -111,16 +112,22 @@ export async function runTurn(input: TurnInput): Promise<TurnResult> {
     }
   }
 
+  /** A cart that was only emptied is an answer to "remove the dosa", but not to "one dosa please". */
+  function changedCart(changesBefore: number): boolean {
+    if (gate.cartChanges === changesBefore) return gate.preview !== null;
+    if (gate.cartIsEmpty && EDITS.includes(parsed.intent)) writer.paragraph("Your cart is empty now. What would you like instead?");
+    return !gate.cartIsEmpty || EDITS.includes(parsed.intent);
+  }
+
   /** The model that answered, or null when none did, or none finished before the cart was changed. */
   async function tryModel(changesBefore: number): Promise<string | null> {
     const textBefore = writer.text;
     try {
       await runModel({ gate, client, llm, cart, parsed, decision, message, history, writer });
-      const answered = writer.text !== textBefore || gate.cartChanges > changesBefore || gate.preview !== null;
-      return answered ? llm.answeredBy : null;
+      return writer.text !== textBefore || changedCart(changesBefore) ? llm.answeredBy : null;
     } catch (error) {
       if (!(error instanceof LlmUnavailable)) throw error;
-      if (gate.cartChanges > changesBefore) return llm.answeredBy;
+      if (changedCart(changesBefore)) return llm.answeredBy;
       if (writer.text !== textBefore) writer.paragraph("My language model stopped answering, so I am finishing this with my built-in rules.");
       return null;
     }

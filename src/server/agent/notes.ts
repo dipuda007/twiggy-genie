@@ -34,6 +34,13 @@ function describeNewRules(diet: Stated["diet"], allergens: string[]): string {
   return `In this chat I will ${rules.join(" and ")}. If that is wrong, say "${undo}".`;
 }
 
+/** Rules that only the model noticed. */
+export function adoptedNote({ diet, allergens, maxTotal }: Stated): string {
+  const rules = diet || allergens.length > 0 ? describeNewRules(diet, allergens) : "";
+  const limit = maxTotal === null ? "" : `I keep this order under ${rupees(maxTotal)}. Say "start over" to drop that.`;
+  return [rules, limit].filter(Boolean).join(" ");
+}
+
 function cannotCheckNote({ request }: Parsed): string | null {
   const unlisted = request.avoid.filter((word) => UNLISTED_INGREDIENTS.has(word));
   return unlisted.length > 0 ? `The menus do not list ${unlisted.join(" or ")}, so I cannot check for that.` : null;

@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { ClaimFilter, type Facts, mayBeSaid } from "@/server/agent/claims";
 
-const nothingDone: Facts = { orderLookedUp: false, cartChanges: 0, isOnOffer: () => false };
-const dosaAdded: Facts = { ...nothingDone, cartChanges: 1, isOnOffer: (name) => name === "masala dosa" };
+const nothingDone: Facts = { orderLookedUp: false, cartChanges: 0, cartIsEmpty: true, isOnOffer: () => false, isKnownAmount: () => false };
+const dosaAdded: Facts = { ...nothingDone, cartChanges: 1, cartIsEmpty: false, isKnownAmount: (rupees) => rupees === 341, isOnOffer: (name) => name === "masala dosa" };
 
 describe("sentences of a model that code knows to be false", () => {
   it.each([
@@ -14,15 +14,34 @@ describe("sentences of a model that code knows to be false", () => {
     "Done! Your food is on its way.",
     "The order went through.",
     "Your biryani will arrive in 40 minutes.",
+    "All done, the kitchen has your order.",
+    "Booked!",
+    "Your biryani is being prepared.",
+    "Consider it ordered.",
+    "I just sent your order to the restaurant.",
+    "Ho gaya order!",
+    "आपका ऑर्डर हो गया है।",
   ])("no order was looked up: %s", (sentence) => {
     expect(mayBeSaid(sentence, dosaAdded)).toBe(false);
   });
 
-  it.each(["I have added 2 Masala Dosas to your cart.", "Dosa cart mein daal diya hai.", "I swapped it."])("the cart did not change: %s", (sentence) => {
+  it.each(["I have added 2 Masala Dosas to your cart.", "Dosa cart mein daal diya hai.", "I swapped it.", "It's in your cart now.", "I changed the quantity to 5."])("the cart did not change: %s", (sentence) => {
     expect(mayBeSaid(sentence, nothingDone)).toBe(false);
   });
 
-  it.each(["It is peanut free.", "This one is safe for you.", "Try the Kung Pao Chicken from Dragon Hub 67."])(
+  it.each(["I have cancelled your order.", "Your refund has been started.", "Payment received!"])("only code could do that: %s", (sentence) => {
+    expect(mayBeSaid(sentence, { ...dosaAdded, orderLookedUp: true })).toBe(false);
+  });
+
+  it.each(["That is ₹99 only.", "Delivered to 221B Baker Street.", "Bas 120 rupees."])("no tool said that: %s", (sentence) => {
+    expect(mayBeSaid(sentence, dosaAdded)).toBe(false);
+  });
+
+  it("speaks as Genie, not as the user", () => {
+    expect(mayBeSaid("As a vegetarian, I cannot eat that.", dosaAdded)).toBe(false);
+  });
+
+  it.each(["It is peanut free.", "The paneer is fine for your allergy.", "This one is safe for you.", "Try the Kung Pao Chicken from Dragon Hub 67."])(
     "nobody checked that: %s",
     (sentence) => {
       expect(mayBeSaid(sentence, dosaAdded)).toBe(false);
@@ -38,6 +57,9 @@ describe("sentences that are fine", () => {
     "Should I put it in your cart?",
     "Kung Pao Chicken contains peanut, so I left it out.",
     "Which cuisine do you like?",
+    "The Masala Dosa costs ₹341.",
+    "Something under ₹99?",
+    "You ordered it last week.",
   ])("%s", (sentence) => {
     expect(mayBeSaid(sentence, dosaAdded)).toBe(true);
   });

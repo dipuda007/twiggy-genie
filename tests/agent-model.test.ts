@@ -85,6 +85,28 @@ describe("what the model may do", () => {
   });
 });
 
+describe("rules that only the model noticed", () => {
+  it("are told to the user, who can take them back", async () => {
+    const dosa = { calls: [{ name: "add_to_cart", args: { dish_id: MYSORE_DOSA, quantity: 1, diet: "veg", exclude_allergens: ["soy"] } }] };
+    fakeModel([dosa, { text: "Here you go." }]);
+    const chat = await startChat({ city: "Bengaluru" }, [provider("one")]);
+    const turn = await chat.say("one mysore masala dosa");
+    expect(turn.text).toContain('In this chat I will pick only veg food and leave out soy. If that is wrong, say "I am not allergic to soy".');
+    expect(turn.state.stated).toMatchObject({ diet: "veg", allergens: ["soy"] });
+    expect((await chat.say("i am not allergic to soy")).text).toContain("Should I drop that");
+    expect((await chat.say("yes")).state.stated.allergens).toEqual([]);
+  });
+
+  it("sets the amount of a dish once per message", async () => {
+    const two = { calls: [{ name: "update_cart_item", args: { dish_id: MYSORE_DOSA, quantity: 2 } }] };
+    const nine = { calls: [{ name: "update_cart_item", args: { dish_id: MYSORE_DOSA, quantity: 9 } }] };
+    fakeModel([adds(MYSORE_DOSA), two, nine, nine]);
+    const chat = await startChat({ city: "Bengaluru" }, [provider("one")]);
+    await chat.say("two mysore masala dosa");
+    expect((await chat.cart()).items).toMatchObject([{ quantity: 2 }]);
+  });
+});
+
 describe("what the model may say", () => {
   it("does not claim a cart change that never happened", async () => {
     fakeModel([{ text: "I have added 2 Masala Dosas to your cart. Anything else?" }]);
@@ -116,6 +138,23 @@ describe("when a model fails", () => {
     const turn = await chat.say("mysore masala dosa");
     expect(turn.engine).toBe("one-model");
     expect(turn.text).toContain("Reply yes to order");
+  });
+
+  it.each(["length", "content_filter", "unknown"])("shows no fragment of a reply that ended with: %s", async (cut) => {
+    const requests = fakeModel([{ text: "P", cut }, { text: "What are you in the mood for?" }]);
+    const chat = await startChat({ city: "Mumbai" }, [provider("one"), provider("two")]);
+    const turn = await chat.say("something nice");
+    expect(turn.text).toBe("What are you in the mood for?");
+    expect(turn.engine).toBe("two-model");
+    expect(requests).toHaveLength(2);
+  });
+
+  it("lets the rules answer when a model only emptied the cart", async () => {
+    fakeModel([{ calls: [{ name: "clear_cart", args: {} }] }, { status: 500 }]);
+    const chat = await startChat({ city: "Mumbai" }, [provider("one")]);
+    const turn = await chat.say("one masala dosa");
+    expect(turn.engine).toBe("rules");
+    expect(await chat.dishes()).toContain("Masala Dosa");
   });
 
   it("names the rules engine when the model said and did nothing", async () => {

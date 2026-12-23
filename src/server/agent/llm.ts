@@ -13,6 +13,12 @@ export type LlmMessage =
   | { role: "assistant"; content: string; tool_calls?: ToolCall[] }
   | { role: "tool"; tool_call_id: string; content: string };
 export type LlmTool = { type: "function"; function: { name: string; description: string; parameters: unknown } };
+/** Where the text of a reply goes while it is written. */
+export type TextSink = {
+  push(delta: string): void;
+  /** Drops what was not shown yet. True when the user already saw a part of the reply. */
+  discard(): boolean;
+};
 type LlmReply = { content: string; toolCalls: ToolCall[] };
 export type Usage = { promptTokens: number; completionTokens: number; costUsd: number | null };
 
@@ -24,12 +30,15 @@ const CALL_TIMEOUT_MS = 20_000;
 type ToolCallDelta = Omit<Partial<ToolCall>, "function"> & { index?: number; function?: { name?: string; arguments?: string } };
 type TokenCounts = { prompt_tokens?: number; completion_tokens?: number };
 type Chunk = {
-  choices?: Array<{ delta?: { content?: string | null; tool_calls?: ToolCallDelta[] } }>;
+  choices?: Array<{ delta?: { content?: string | null; tool_calls?: ToolCallDelta[] }; finish_reason?: string | null }>;
   usage?: TokenCounts | null;
   /** Groq reports the same numbers here. */
   x_groq?: { usage?: TokenCounts };
   error?: unknown;
 };
+
+/** A reply that ends for any other reason, or for none, was cut off: "P" is no answer to "biryani please". */
+const FINISHED = ["stop", "tool_calls", "function_call"];
 
 /** The model side of one turn. A provider that failed is not tried again in the same turn. */
 export class LlmSession {
@@ -47,14 +56,10 @@ export class LlmSession {
     return this.providers[0]?.model ?? null;
   }
 
-  async complete(messages: LlmMessage[], tools: LlmTool[], onText: (delta: string) => void): Promise<LlmReply> {
+  async complete(messages: LlmMessage[], tools: LlmTool[], text: TextSink): Promise<LlmReply> {
     for (let provider = this.providers[0]; provider; provider = this.providers[0]) {
-      let streamed = false;
       try {
-        const reply = await this.request(provider, messages, tools, (delta) => {
-          streamed = true;
-          onText(delta);
-        });
+        const reply = await this.request(provider, messages, tools, text);
         this.answeredBy = provider.model;
         return reply;
       } catch (error) {
@@ -64,19 +69,14 @@ export class LlmSession {
         for (const message of messages) {
           if ("tool_calls" in message) message.tool_calls?.forEach((call) => delete call.extra_content);
         }
-        // The user already saw half a sentence. Another model would start a different one.
-        if (streamed) break;
+        // The user already saw the start of this answer. Another model would begin a different one.
+        if (text.discard()) break;
       }
     }
     throw new LlmUnavailable("No language model answered.");
   }
 
-  private async request(
-    provider: Provider,
-    messages: LlmMessage[],
-    tools: LlmTool[],
-    onText: (delta: string) => void,
-  ): Promise<LlmReply> {
+  private async request(provider: Provider, messages: LlmMessage[], tools: LlmTool[], text: TextSink): Promise<LlmReply> {
     const timeLeft = Math.min(CALL_TIMEOUT_MS, this.deadline - Date.now());
     if (timeLeft <= 0) throw new Error("out of time");
     const response = await fetch(provider.url, {
@@ -97,18 +97,22 @@ export class LlmSession {
     const reply: LlmReply = { content: "", toolCalls: [] };
     const slots: number[] = [];
     let counts: TokenCounts = {};
+    let finished: string | null = null;
     for await (const data of readEvents(response.body)) {
       const chunk = JSON.parse(data) as Chunk;
       if (chunk.error) throw new Error("the stream ended with an error");
       counts = chunk.usage ?? chunk.x_groq?.usage ?? counts;
-      const delta = chunk.choices?.[0]?.delta;
+      const [choice] = chunk.choices ?? [];
+      finished = choice?.finish_reason ?? finished;
+      const delta = choice?.delta;
       if (delta?.content) {
         reply.content += delta.content;
-        onText(delta.content);
+        text.push(delta.content);
       }
       for (const part of delta?.tool_calls ?? []) mergeToolCall(reply.toolCalls, slots, part);
     }
     this.count(provider, counts);
+    if (!FINISHED.includes(finished ?? "")) throw new Error(`the reply was cut off (${finished ?? "no finish reason"})`);
     return reply;
   }
 

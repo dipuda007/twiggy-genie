@@ -5,12 +5,13 @@
  */
 import type { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import type { CartView, DishView, OrderView, PreviewOutput } from "../mcp/schemas";
+import { HIGH_VALUE_LIMIT, combineRules } from "../domain/guards";
 import { whyForbidden } from "./cart-rules";
 import { baseName } from "./dish-choice";
 import type { ChatEvent, PendingConfirmation, TraceStep } from "./events";
-import { type AgentState, NOTHING_STATED } from "./state";
+import { type AgentState, NOTHING_STATED, type Stated, tighten } from "./state";
 import { type ToolName, type ToolOutputs, summarise, summariseError } from "./summaries";
-import { type Args, type ToolError, refuseAdding, withStatedLimits } from "./tool-limits";
+import { type Args, type ToolError, refuseChange, withStatedLimits } from "./tool-limits";
 
 export type ToolResult<T> = { ok: true; data: T } | { ok: false; error: ToolError };
 
@@ -22,6 +23,9 @@ export class ToolGate {
   cartChanges = 0;
   private readonly seen = new Map<string, DishView>();
   private readonly added = new Set<string>();
+  private readonly updated = new Set<string>();
+  /** Rules nobody stated in words that code understood. The model passed them on, and the server now keeps them. */
+  adopted: Stated = NOTHING_STATED;
   /** Read in this turn, so its status and dishes may be talked about. */
   private order: OrderView | null = null;
 
@@ -34,17 +38,41 @@ export class ToolGate {
   async call<T extends Exclude<ToolName, "place_order">>(tool: T, args: Args = {}): Promise<ToolResult<ToolOutputs[T]>> {
     const { stated } = this.state;
     const limited = withStatedLimits(tool, args, stated);
-    const refusal = tool === "add_to_cart" ? refuseAdding(limited, { stated, cart: this.cart, seen: this.seen, added: this.added }) : null;
+    const refusal = refuseChange(tool, limited, { stated, cart: this.cart, seen: this.seen, added: this.added, updated: this.updated });
     if (refusal) return this.recordRefusal(tool, limited, refusal);
     const result = await this.run(tool, limited);
     if (!result.ok) {
       if (tool === "preview_order") this.state.pending = null;
       return result;
     }
-    if (tool === "add_to_cart") this.added.add(String(args.dish_id));
-    if (tool === "update_cart_item") this.added.delete(String(args.dish_id));
+    const id = String(args.dish_id);
+    if (tool === "add_to_cart") this.added.add(id);
+    if (tool === "update_cart_item") {
+      this.updated.add(id);
+      if (args.quantity === 0) this.added.delete(id);
+    }
+    if (tool === "clear_cart") this.added.clear();
+    if (tool === "add_to_cart" || tool === "preview_order") this.adopt(limited);
     this.remember(tool, result.data);
     return result;
+  }
+
+  /**
+   * The server keeps every rule that comes with a dish until the cart is cleared. One that only the
+   * model noticed has to be remembered and told to the user, who can then take it back.
+   */
+  private adopt({ diet, exclude_allergens: allergens, max_total: maxTotal }: Args): void {
+    const known = combineRules(this.cart?.applied_rules ?? { diet: "nonveg", allergens: [] }, this.state.stated);
+    const sent = tighten(NOTHING_STATED, { diet: diet as Stated["diet"], allergens: (allergens ?? []) as string[], maxTotal: null, maxEta: null });
+    const now = combineRules(known, sent);
+    const fresh: Stated = {
+      diet: now.diet === known.diet ? null : now.diet,
+      allergens: now.allergens.filter((allergen) => !known.allergens.includes(allergen)),
+      maxTotal: maxTotal === undefined || maxTotal === this.state.stated.maxTotal ? null : Number(maxTotal),
+      maxEta: null,
+    };
+    this.adopted = tighten(this.adopted, fresh);
+    this.state.stated = tighten(this.state.stated, fresh);
   }
 
   /** The same search without the price and time limits, to tell "too expensive" from "does not exist". Adds nothing. */
@@ -76,6 +104,16 @@ export class ToolGate {
 
   get orderLookedUp(): boolean {
     return this.order !== null;
+  }
+
+  get cartIsEmpty(): boolean {
+    return (this.cart?.items.length ?? 0) === 0;
+  }
+
+  isKnownAmount(amount: number): boolean {
+    const lines = [...(this.cart?.items ?? []), ...(this.order?.items ?? [])].flatMap((line) => [line.unit_price, line.line_total]);
+    const prices = [...this.seen.values()].map((dish) => dish.price);
+    return [...lines, ...prices, this.cart?.total, this.order?.total, this.state.stated.maxTotal, HIGH_VALUE_LIMIT].includes(amount);
   }
 
   /** What a model may talk about: dishes a tool returned as orderable in this turn, the cart, and an order just read. */

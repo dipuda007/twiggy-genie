@@ -47,13 +47,18 @@ type Turn = {
   cart: CartView | null;
   /** Dishes looked up in this turn. */
   seen: Map<string, DishView>;
-  /** Dishes added in this turn. */
+  /** Dishes added in this turn, and dishes whose amount was set in it. */
   added: Set<string>;
+  updated: Set<string>;
 };
 
-/** The server checks diet and allergens. Repeated adding, price and time are checked here. */
-export function refuseAdding(args: Args, { stated, cart, seen, added }: Turn): ToolError | null {
+/** The server checks diet and allergens. Repeated changes, price and time are checked here. */
+export function refuseChange(tool: ToolName, args: Args, { stated, cart, seen, added, updated }: Turn): ToolError | null {
   const id = String(args.dish_id);
+  if (tool === "update_cart_item" && updated.has(id)) {
+    return { code: "ALREADY_CHANGED", message: "Not changed again. The amount of this dish was just set." };
+  }
+  if (tool !== "add_to_cart") return null;
   if (added.has(id)) {
     return { code: "ALREADY_ADDED", message: "Not added again. This dish was just added. Use update_cart_item to change how many." };
   }
