@@ -46,7 +46,30 @@ export const profiles = pgTable("profiles", {
   lng: doublePrecision("lng").notNull(),
 }).enableRLS();
 
-/** Web sessions and MCP bearer tokens. Only the SHA-256 of the secret is stored. */
+/** Apps that registered themselves to sign users in, such as Claude. Anyone can add one, so the name proves nothing. */
+export const oauthClients = pgTable("oauth_clients", {
+  id: text("id").primaryKey(),
+  name: text("name").notNull(),
+  /** The only addresses that may receive a code for this app. */
+  redirectUris: jsonb("redirect_uris").$type<string[]>().notNull(),
+  createdAt: createdAt(),
+}).enableRLS();
+
+/** Handed to an app after the user pressed Allow. Deleted by the first attempt to use it. */
+export const oauthCodes = pgTable("oauth_codes", {
+  hash: text("hash").primaryKey(),
+  clientId: text("client_id").notNull().references(() => oauthClients.id, { onDelete: "cascade" }),
+  userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  redirectUri: text("redirect_uri").notNull(),
+  /** SHA-256 of a secret that only the app knows (PKCE), so a stolen code is useless. */
+  challenge: text("challenge").notNull(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+}).enableRLS();
+
+/**
+ * Web sessions and MCP bearer tokens. Only the SHA-256 of the secret is stored. An app that was
+ * connected through OAuth has one row, and each refresh replaces both of its secrets.
+ */
 export const tokens = pgTable(
   "tokens",
   {
@@ -56,6 +79,12 @@ export const tokens = pgTable(
     label: text("label").notNull(),
     hash: text("hash").notNull().unique(),
     expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    /** This and the next three are only set for apps connected through OAuth. */
+    clientId: text("client_id").references(() => oauthClients.id, { onDelete: "cascade" }),
+    refreshHash: text("refresh_hash").unique(),
+    refreshExpiresAt: timestamp("refresh_expires_at", { withTimezone: true }),
+    /** The refresh token before the current one. If it shows up again, somebody copied it. */
+    usedRefreshHash: text("used_refresh_hash"),
     createdAt: createdAt(),
   },
   (t) => [index("tokens_user_idx").on(t.userId)],
