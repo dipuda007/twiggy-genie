@@ -23,6 +23,13 @@ check("eval token", response.ok && Boolean(token), response.status);
 const unauthorized = await fetch(`${base}/mcp`, { method: "POST", body: "{}" });
 check("no token is refused", unauthorized.status === 401, unauthorized.status);
 
+// What Claude does when it only knows the address: follow the 401 to the sign-in page.
+const metadataUrl = /resource_metadata="([^"]+)"/.exec(unauthorized.headers.get("www-authenticate") ?? "")?.[1];
+const resource = metadataUrl ? await (await fetch(metadataUrl)).json() : null;
+check("the 401 leads to the sign-in server", resource?.resource === `${base}/mcp` && resource.authorization_servers?.[0] === base, { metadataUrl, resource });
+const server = await (await fetch(`${base}/.well-known/oauth-authorization-server`)).json();
+check("sign-in server metadata", server.issuer === base && server.token_endpoint === `${base}/oauth/token`, server);
+
 const client = await connectHttp(`${base}/mcp`, token);
 async function call(name: string, args: Record<string, unknown> = {}) {
   const result = await client.callTool({ name, arguments: args });

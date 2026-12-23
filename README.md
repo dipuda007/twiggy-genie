@@ -7,7 +7,7 @@ Order food from any AI assistant, over MCP.
 The project has three parts:
 
 - **Commerce API:** restaurants, menus, carts, orders and an order-status simulator, seeded from the Twiggy dataset.
-- **MCP server** at `/mcp`: the same features as typed tools, with a bearer token per user.
+- **MCP server** at `/mcp`: the same features as typed tools. Each user signs in through OAuth or uses a bearer token.
 - **Genie:** Twiggy's own web chat, which orders through those same MCP tools.
 
 You can say "something spicy under ₹300 in 30 minutes, no peanuts, I'm vegetarian". Diet, allergens, spending limits and the final "yes" are checked in code, not only in the prompt. [ARCHITECTURE.md](ARCHITECTURE.md) explains how and why.
@@ -41,9 +41,14 @@ Each call creates a new user with that profile. `diet` is `veg`, `jain`, `eggeta
 
 ### Connect an MCP client
 
-The endpoint is `/mcp` (Streamable HTTP), with the header `Authorization: Bearer <token>`. The Connect page shows ready-made settings for Claude Desktop, Cursor and MCP Inspector with your address filled in.
+The endpoint is `/mcp` (Streamable HTTP). There are two ways in:
 
-To check a server from the command line, run `npm run mcp:smoke -- <base url>`. It uses the official MCP client to run one full order.
+- **Sign in (OAuth).** Give the client only the address. In Claude, open Customize → Connectors → Add custom connector and paste `https://twiggy-genie-seven-pi.vercel.app/mcp`. In Claude Code, run `claude mcp add --transport http twiggy-genie https://twiggy-genie-seven-pi.vercel.app/mcp`, then `/mcp`. A page on this site asks you to log in, or to use the demo account, and to allow the app.
+- **Send a token.** Add the header `Authorization: Bearer <token>`, with a token from `/api/eval/token` or from the Connect page.
+
+The Connect page has ready-made settings for Claude, Claude Code, Cursor and MCP Inspector. It also lists every connected app, and **Revoke** cuts one off at once.
+
+To check a server from the command line, run `npm run mcp:smoke -- <base url>`. It uses the official MCP client to run one full order, and checks that a client without a token finds the sign-in page.
 
 | Tool | What it does |
 | --- | --- |
@@ -125,6 +130,7 @@ Every case with its messages, replies and tool calls is in [evals/results](evals
 | Bonus | Hinglish | Done |
 | Bonus | Suggestions by time of day | Done |
 | Bonus | Group orders from a shared link | Done. Each friend's dishes are checked against that friend's diet and allergies |
+| Extra | OAuth sign-in for MCP clients | Done. Tested with the official MCP SDK client and in a browser, not yet from the Claude or Cursor apps |
 
 ## Known limits
 
@@ -133,6 +139,7 @@ Every case with its messages, replies and tool calls is in [evals/results](evals
 - Genie cannot plan an order for later, take coupons, or deliver to another address than the one in the profile. It says so when asked.
 - In a group order the host gets the whole bill. The app shows each friend's part but does not split payment, because no payment is taken at all.
 - The dataset has no `fish` label, and Bhel Puri lacks its gluten label. Both are added in code (`src/server/domain/allergens.ts`). For an allergen that the menus do not cover, such as sesame, the app says it could not check.
+- An app connected through OAuth can do everything a token can. There are no narrower permissions, such as "look but do not order".
 - Voice input depends on the browser. Chrome and Edge support it; Firefox does not.
 
 ## AI usage log
@@ -142,6 +149,6 @@ AI tools are allowed in this round. This is what was used.
 | Date | Tool | Used for |
 | --- | --- | --- |
 | 22 Dec | Claude Code (Claude Opus 5.6) | Wrote most of the code, tests, evals and docs from my brief, and reviewed them with separate review agents |
-| 23 Dec | Claude Code (Claude Opus 5.6) | Wrote group orders, ran the evals with Gemini and fixed what they found, and compared the features with other public entries |
+| 23 Dec | Claude Code (Claude Opus 5.6) | Wrote group orders and the OAuth sign-in, ran the evals with Gemini and fixed what they found, and compared the features with other public entries |
 
 Genie itself uses the language model named in the chat window.

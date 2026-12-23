@@ -1,15 +1,16 @@
 # Architecture
 
-Twiggy Genie is one Next.js app with three parts: a commerce backend, an MCP server, and Genie, a web agent. Genie has no private API. It is an MCP client of the same server that Claude Desktop or Cursor would use.
+Twiggy Genie is one Next.js app with three parts: a commerce backend, an MCP server, and Genie, a web agent. Genie has no private API. It is an MCP client of the same server that Claude or Cursor would use.
 
 ```mermaid
 flowchart LR
   subgraph clients [Clients]
     friend[Friend with a group link]
-    ext[Claude Desktop, Cursor,<br/>MCP Inspector]
+    ext[Claude, Cursor,<br/>MCP Inspector]
     web[Genie web app]
   end
   subgraph app [Next.js app on Vercel, Mumbai region]
+    oauth["/oauth/...<br/>sign in and allow an app"]
     mcp["/mcp<br/>Streamable HTTP + bearer token"]
     chat["/api/chat<br/>SSE"]
     rest["/api/cart, /api/orders, ...<br/>session cookie"]
@@ -21,6 +22,7 @@ flowchart LR
   db[(Postgres)]
   llm[LLM provider]
 
+  ext -- first visit --> oauth
   ext --> mcp --> tools
   web --> chat --> agent
   web --> rest --> core
@@ -30,6 +32,7 @@ flowchart LR
   tools --> core
   core --> rules
   core --> db
+  oauth --> db
 ```
 
 ## Where each rule is enforced
@@ -46,6 +49,7 @@ A prompt can be ignored, so every rule that matters is code in the commerce core
 | No delivery outside the user's city | `commerce/checkout.ts` | The dish can go in the cart with a warning, but preview refuses with `OUT_OF_DELIVERY_AREA` |
 | Injected menu text is ignored | `domain/sanitize.ts`, tool design | Filtered on the way out; no tool can change an address or skip a confirmation |
 | One user cannot touch another's data | `auth/tokens.ts`, `mcp/server.ts` | The user id comes from the token and is never a tool argument |
+| No app gets access without the user | `oauth/authorize.ts`, `oauth/grants.ts` | An app's token is given for a one-time code, and only the user's press on Allow creates that code |
 
 ## Why the confirmation id lives in code
 
@@ -118,12 +122,46 @@ The user gets a link for their cart. Friends open it without an account, give a 
 - **What can the host's assistant do?** It sees friends' dishes but has no tool to change them. Friends' names are untrusted text that ends up in front of a model, so only up to three short words made of letters are accepted.
 - **What do friends see?** The menu, everyone's dishes, and later the order status. Not the host's address, budget, allergies or email.
 
+## Signing in from another assistant
+
+A client can send a token it was given (`/api/eval/token`, or the Connect page). Or it knows nothing but the address of `/mcp`, and gets a token through OAuth 2.1, as the MCP specification describes. The code is in `src/server/oauth/`.
+
+```mermaid
+sequenceDiagram
+  participant A as Assistant
+  participant T as Twiggy
+  participant U as User's browser
+  A->>T: POST /mcp without a token
+  T-->>A: 401, with the address of the metadata
+  A->>T: read metadata, register its name and return address
+  A->>U: open /oauth/authorize with a code_challenge
+  U->>T: log in, press Allow
+  T-->>U: back to the assistant with a one-time code
+  U-->>A: code
+  A->>T: code + code_verifier
+  T-->>A: access token (1 hour) and refresh token
+```
+
+| Risk | What stops it |
+| --- | --- |
+| Someone sees the code in the address bar or a log | PKCE: the code is worthless without the `code_verifier`, which the app shows to nobody but `/oauth/token`. The code also works only once, within 5 minutes |
+| An attacker's link sends the code to their own site | The return address must be one the app registered. If it is not, the error is shown here and nobody is redirected |
+| An app calls itself "Claude" | Names cannot be checked, so the consent page also shows the address the user will be sent to |
+| A hidden frame tricks the user into pressing Allow | `/oauth/...` pages refuse to be framed, and the login cookie is not sent with forms posted from other sites |
+| A refresh token is stolen | Each one works once. If an old one comes back, two parties hold it, so the whole connection is deleted |
+| A token meant for another server is used here | We only accept tokens that we issued, and refuse to issue one for any other `resource` |
+
+An OAuth connection is one row in `tokens`, next to the pasted ones. So `/mcp` has one check for both, and both appear in the same list with the same Revoke button.
+
 ## Data model
 
 ```mermaid
 erDiagram
   users ||--|| profiles : has
-  users ||--o{ tokens : "sessions and MCP tokens"
+  users ||--o{ tokens : "sessions, MCP tokens, connected apps"
+  users ||--o{ oauth_codes : "issued by Allow"
+  oauth_clients ||--o{ oauth_codes : "asked by"
+  oauth_clients ||--o{ tokens : "used by"
   users ||--o| carts : has
   carts ||--o{ cart_items : contains
   users ||--o{ confirmations : "issued by preview"
@@ -146,7 +184,7 @@ erDiagram
 - In a group order, `order_items.friend_name` says who a dish is for. It is empty for the user's own dishes, and "my usual" counts only those.
 - `carts` stores limits stated in chat ("no peanuts", "under 300") separately from the profile.
 - Partial unique indexes allow one pending confirmation and one open group per user.
-- Tokens, sessions and friends' secrets are stored as SHA-256 hashes, passwords as salted scrypt.
+- Tokens, sessions, one-time codes and friends' secrets are stored as SHA-256 hashes, passwords as salted scrypt.
 - Row level security is on for all tables with no policies, which shuts out Supabase's public REST API.
 
 ## Search and ETA
@@ -180,7 +218,8 @@ The filter matters most for "tell the user every other restaurant is closed". Th
 | --- | --- | --- |
 | One Next.js app | One deployment, shared types, no internal network calls | The parts cannot scale separately |
 | Stateless MCP | Any serverless instance can answer any request | No server-initiated messages, such as asking the user directly through MCP elicitation |
-| Bearer tokens instead of OAuth | Matches the brief and is simple to test | Users paste a token into their client |
+| Bearer tokens and OAuth side by side | Tests and scripts need one header, people need only the address | More code to keep safe |
+| Apps register themselves | Works with today's clients. The server never fetches an address that a stranger chose | The newest MCP specification prefers metadata documents, so this will need an update. Anyone can add a row to `oauth_clients` |
 | `is_open` decides, `open_hours` is only shown | Follows the dataset README; results do not depend on the time of day | A restaurant can take orders outside its listed hours |
 | Prices are all-inclusive | "Under ₹300" means exactly that | No delivery fee or tax lines |
 | Reading rules and yes in code, not with a model | The same message always gives the same decision, and each one can be tested | The word lists need care, and a wording they miss is left to the model |
