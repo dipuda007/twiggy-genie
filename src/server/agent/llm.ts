@@ -67,10 +67,7 @@ export class LlmSession {
       } catch (error) {
         console.warn(`${provider.name} failed: ${error instanceof Error ? error.message : "unknown error"}`);
         this.providers.shift();
-        // The signatures belong to the provider that failed.
-        for (const message of messages) {
-          if ("tool_calls" in message) message.tool_calls?.forEach((call) => delete call.extra_content);
-        }
+        if (this.providers[0]?.url !== provider.url) dropSignatures(messages);
         // The user already saw the start of this answer. Another model would begin a different one.
         if (text.discard()) break;
       }
@@ -128,6 +125,13 @@ export class LlmSession {
       completionTokens: usage.completionTokens + completion_tokens,
       costUsd: usage.costUsd === null || cost === null ? null : usage.costUsd + cost,
     };
+  }
+}
+
+/** Other services reject a field they do not know. A second model of the same service insists on it. */
+function dropSignatures(messages: LlmMessage[]): void {
+  for (const message of messages) {
+    if ("tool_calls" in message) message.tool_calls?.forEach((call) => delete call.extra_content);
   }
 }
 

@@ -59,6 +59,8 @@ type FakeReply = {
   cut?: string;
   /** Never begins to answer. */
   silent?: boolean;
+  /** Attached to each tool call, as Gemini does. */
+  signature?: string;
 };
 
 export const adds = (dish_id: string): FakeReply => ({ calls: [{ name: "add_to_cart", args: { dish_id, quantity: 1 } }] });
@@ -75,7 +77,8 @@ export function fakeModel(script: FakeReply[]) {
     next.calls?.forEach(({ name, args }, index) => {
       const json = JSON.stringify(args);
       const id = `call-${requests.length}-${index}`;
-      deltas.push({ tool_calls: [{ index, id, function: { name, arguments: json.slice(0, 5) } }] });
+      const extra = next.signature && { extra_content: { google: { thought_signature: next.signature } } };
+      deltas.push({ tool_calls: [{ index, id, ...extra, function: { name, arguments: json.slice(0, 5) } }] });
       deltas.push({ tool_calls: [{ index, function: { arguments: json.slice(5) } }] });
     });
     const chunks = deltas.map((delta) => ({ choices: [{ delta }] }));

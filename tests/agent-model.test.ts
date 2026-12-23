@@ -160,6 +160,17 @@ describe("when a model fails", () => {
     vi.useRealTimers();
   });
 
+  it("sends Gemini's signatures on to a second Gemini model, and to no other service", async () => {
+    const lookUp = { calls: [{ name: "search_restaurants", args: { query: "dosa" } }], signature: "signed-by-one" };
+    const first = provider("one");
+    for (const [backup, isSent] of [[{ ...provider("two"), url: first.url }, true], [provider("two"), false]] as const) {
+      const requests = fakeModel([lookUp, { status: 429 }, { text: "Which dosa would you like?" }]);
+      const chat = await startChat({ city: "Bengaluru" }, [first, backup]);
+      expect((await chat.say("a dosa please")).engine).toBe("two-model");
+      expect(requests[2]!.body.includes("signed-by-one")).toBe(isSent);
+    }
+  });
+
   it("lets the rules answer when a model only emptied the cart", async () => {
     fakeModel([{ calls: [{ name: "clear_cart", args: {} }] }, { status: 500 }]);
     const chat = await startChat({ city: "Mumbai" }, [provider("one")]);
