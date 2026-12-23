@@ -17,7 +17,7 @@ export async function confirmOrder(gate: ToolGate, cart: CartView): Promise<Repl
     return reply(orderPlacedText(placed.data), ["Track my order", "Cancel my order"]);
   }
   if (gate.state.pending) return reply(billText(gate.state.pending));
-  if (STALE_CONFIRMATION.includes(placed.error.code) && cart.items.length > 0) return showNewBill(gate, true);
+  if (STALE_CONFIRMATION.includes(placed.error.code) && cart.item_count > 0) return showNewBill(gate, true);
   return reply(`I did not place the order. ${reasonOnly(placed.error.message)}`);
 }
 

@@ -69,7 +69,8 @@ export function refuseChange(tool: ToolName, args: Args, { stated, cart, seen, a
   if (maxEta !== null && dish.eta_minutes > maxEta) {
     return { code: "TOO_SLOW", message: `Not added. ${dish.name} takes ${dish.eta_minutes} minutes and the limit is ${maxEta}.` };
   }
-  const total = (args.replace_cart ? 0 : (cart?.total ?? 0)) + dish.price * Number(args.quantity ?? 1);
+  const friendsPart = cart?.group?.friends.reduce((sum, friend) => sum + friend.subtotal, 0) ?? 0;
+  const total = (args.replace_cart ? friendsPart : (cart?.total ?? 0)) + dish.price * Number(args.quantity ?? 1);
   if (maxTotal === null || total <= maxTotal) return null;
   return {
     code: "OVER_STATED_LIMIT",

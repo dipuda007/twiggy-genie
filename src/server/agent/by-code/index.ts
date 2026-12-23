@@ -17,6 +17,8 @@ export async function answerByCode(gate: ToolGate, cart: CartView, parsed: Parse
   switch (parsed.intent) {
     case "clear_cart":
       return startOver(gate);
+    case "share_cart":
+      return shareCart(gate);
     case "track_order":
       return trackOrder(gate);
     case "cancel_order":
@@ -36,7 +38,7 @@ export async function answerByCode(gate: ToolGate, cart: CartView, parsed: Parse
 
 /** The bill itself is added at the end of the turn. This only says what is worth knowing about it. */
 function showCart({ state }: ToolGate, cart: CartView, { request, stated }: Parsed): Reply {
-  if (cart.items.length === 0) return reply("Your cart is empty. What would you like to eat?", STARTERS);
+  if (cart.item_count === 0) return reply("Your cart is empty. What would you like to eat?", STARTERS);
   const broken = brokenLimits(cart, state.stated);
   if (broken) return reply(broken);
   if (request.items.length > 0) return reply('That is already in your cart. Say "one more" to add another.');
@@ -48,6 +50,20 @@ function brokenLimits({ total, eta_minutes: eta }: CartView, { maxTotal, maxEta 
   if (maxTotal !== null && total > maxTotal) facts.push(`Your cart is ${rupees(total)}, above your limit of ${rupees(maxTotal)}. Say "something cheaper" to swap it.`);
   if (maxEta !== null && eta !== null && eta > maxEta) facts.push(`It takes about ${eta} minutes, longer than your ${maxEta}. Name another dish if that is too slow.`);
   return facts.join(" ");
+}
+
+/** The link is made by code, because a model could write a wrong one. */
+async function shareCart(gate: ToolGate): Promise<Reply> {
+  const shared = await gate.call("share_cart");
+  if (shared.ok) {
+    return reply(
+      `Send this link to your friends: ${shared.data.link}\n` +
+        "They add their own dishes, and I check each one against that friend's diet and allergies. When everyone is done, say \"check out\".",
+      ["Check out"],
+    );
+  }
+  if (shared.error.code !== "CART_EMPTY") return reply(reasonOnly(shared.error.message));
+  return reply("Yes, friends can add their own dishes through a link. It shows the menu of one restaurant, so pick your own dish first. What would you like?", STARTERS);
 }
 
 async function startOver(gate: ToolGate): Promise<Reply> {

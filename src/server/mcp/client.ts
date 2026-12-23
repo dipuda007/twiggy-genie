@@ -7,9 +7,9 @@ import { createMcpServer } from "./server";
  * Genie's connection to the MCP server. It speaks the same protocol as an outside client but
  * skips the network, because a serverless function should not call its own public URL.
  */
-export async function connectInProcess(userId: string): Promise<Client> {
+export async function connectInProcess(userId: string, origin: string): Promise<Client> {
   const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
-  await createMcpServer(userId).connect(serverSide);
+  await createMcpServer(userId, origin).connect(serverSide);
   const client = new Client({ name: "genie", version: "1.0.0" });
   await client.connect(clientSide);
   return client;

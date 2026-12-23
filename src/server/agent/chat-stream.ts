@@ -15,6 +15,8 @@ type Request = {
   conversation: Conversation;
   message: string;
   confirmationId: string | null;
+  /** The address of this site, for links in a reply. */
+  origin: string;
 };
 
 /** Runs one turn and sends its events as they happen. */
@@ -51,7 +53,7 @@ async function answer(request: Request, send: (event: ChatEvent) => void): Promi
 
   const history = await listMessages(db, conversationId);
   await saveMessage(db, { id: newId("msg"), conversationId, role: "user", content: message, trace: [], engine: null });
-  const client = await connectInProcess(userId);
+  const client = await connectInProcess(userId, request.origin);
   try {
     const providers = configuredProviders();
     const turn = await runTurn({ client, message, confirmationId, state, history, providers, emit: send });

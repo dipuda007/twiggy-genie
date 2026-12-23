@@ -11,7 +11,7 @@ import { DomainError } from "../errors";
 import { newId } from "../ids";
 import type { ProfileOutput } from "../mcp/schemas";
 
-const allergenList = z.array(z.string().trim().min(1).max(60)).max(20);
+export const allergenList = z.array(z.string().trim().min(1).max(60)).max(20);
 const budget = z
   .number("Enter the budget as a number.")
   .int("Enter whole rupees.")
@@ -160,7 +160,8 @@ export async function describeProfile(db: Db, userId: string): Promise<ProfileOu
       .from(orderItems)
       .innerJoin(orders, eq(orders.id, orderItems.orderId))
       .innerJoin(restaurants, eq(restaurants.id, orders.restaurantId))
-      .where(sql`${orders.userId} = ${userId} and ${orders.status} <> 'CANCELLED'`)
+      // What a friend chose in a group order is not this user's usual.
+      .where(sql`${orders.userId} = ${userId} and ${orders.status} <> 'CANCELLED' and ${orderItems.friendName} = ''`)
       .groupBy(orderItems.dishId, orderItems.name, orders.restaurantId, restaurants.name)
       .orderBy(desc(sql`count(*)`), desc(sql`max(${orders.placedAt})`))
       .limit(5),

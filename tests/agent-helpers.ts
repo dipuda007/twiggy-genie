@@ -12,7 +12,7 @@ import { type TestProfile, newUser } from "./helpers";
 /** A conversation against the real MCP server and an in-memory database. */
 export async function startChat(profile: TestProfile, providers: Provider[] = []) {
   const { db, userId } = await newUser(profile);
-  const client = await connectInProcess(userId);
+  const client = await connectInProcess(userId, "http://twiggy.test");
   const events: ChatEvent[] = [];
   let state = newState();
   const cart = async () => (await client.callTool({ name: "view_cart", arguments: {} })).structuredContent as CartView;

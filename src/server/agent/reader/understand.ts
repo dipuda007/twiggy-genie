@@ -16,6 +16,7 @@ import { type AllergyDoubt, type FoodRules, readFoodRules } from "./food-rules";
 import { readLimits } from "./limits";
 import { clean, hasUnreadLetters, normalise } from "./normalise";
 import { type Question, asksForOptions, readQuestion } from "./question";
+import { asksToShare } from "./sharing";
 import { readReply } from "./yes-no";
 
 export type Intent =
@@ -24,6 +25,8 @@ export type Intent =
   /** "I am not allergic to peanut" after Genie noted that. Set in context.ts, which knows the notes. */
   | "drop_rules"
   | "show_cart"
+  /** "Share my cart", "group order": the link for friends. */
+  | "share_cart"
   | "track_order"
   | "usual"
   | "ask_dish"
@@ -95,11 +98,14 @@ export function understand(message: string): Parsed {
   const edit = readCartEdit(limits.rest);
   const rules = readFoodRules(edit?.rest ?? splitClauses(limits.rest), splitClauses(asked));
   const request = readRequest(rules.rest, { ...rules, minRating: limits.minRating });
+  const intent = chooseIntent({ text, told, toldSentences, question, edit, request });
+  // "Send the link to my friends" is not about where to deliver.
+  const beyond = readBeyond(told, limits.clockTime).filter((wish) => wish !== "elsewhere" || intent.intent !== "share_cart");
 
   return {
     said: text,
     reply: hasUnreadLetters(clean(message)) ? null : readReply(message),
-    ...chooseIntent({ told, toldSentences, question, edit, request }),
+    ...intent,
     question,
     stated: {
       diet: rules.diet,
@@ -116,7 +122,7 @@ export function understand(message: string): Parsed {
     wantsMeal: MEAL.test(told),
     onlyThis: ONLY_THIS.test(told),
     same: SAME.test(told),
-    beyond: readBeyond(told, limits.clockTime),
+    beyond,
     smallTalk: SMALL_TALK.test(clean(message)),
     unread: hasUnreadLetters(clean(message)),
   };
@@ -127,6 +133,8 @@ function portions({ quantity, items }: FoodRequest): number {
 }
 
 type Read = {
+  /** The whole message, questions included. */
+  text: string;
   told: string;
   toldSentences: string[];
   question: Question | null;
@@ -134,10 +142,11 @@ type Read = {
   request: FoodRequest;
 };
 
-function chooseIntent({ told, toldSentences, question, edit, request }: Read): Pick<Parsed, "intent" | "targets" | "change"> {
+function chooseIntent({ text, told, toldSentences, question, edit, request }: Read): Pick<Parsed, "intent" | "targets" | "change"> {
   const only = (intent: Intent) => ({ intent, targets: [], change: null });
   const cancelling = readCancelling(told, question);
   if (cancelling) return only(cancelling);
+  if (asksToShare(text, namesFood(request))) return only("share_cart");
   const simple = SIMPLE_INTENTS.find(([pattern]) => pattern.test(told))?.[1];
   if (simple) return only(simple);
   // "The regular masala dosa" names a dish, so it is not "my usual".

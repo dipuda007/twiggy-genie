@@ -28,8 +28,10 @@ type ModelTool = (typeof LOOKING)[number] | (typeof CHANGING)[number];
 /** A question must not change the cart, so on these turns the model can only look things up. */
 const QUESTIONS: Intent[] = ["browse", "ask_other"];
 
-function toolsFor(decision: Decision, { intent }: Parsed): ModelTool[] {
-  return decision.kind === "ask" || QUESTIONS.includes(intent) ? [...LOOKING] : [...LOOKING, ...CHANGING];
+function toolsFor(decision: Decision, { intent }: Parsed, cart: CartView): ModelTool[] {
+  if (decision.kind === "ask" || QUESTIONS.includes(intent)) return [...LOOKING];
+  // Emptying the cart would also drop what friends chose, so only a plain request from the user does that.
+  return [...LOOKING, ...CHANGING.filter((tool) => tool !== "clear_cart" || !cart.group)];
 }
 
 async function describeTools(client: Client, allowed: ModelTool[]): Promise<LlmTool[]> {
@@ -56,7 +58,7 @@ type ModelTurn = {
 
 /** Runs until the model stops calling tools. Throws LlmUnavailable when no provider answers. */
 export async function runModel({ client, gate, llm, cart, parsed, decision, message, history, writer }: ModelTurn): Promise<void> {
-  const allowed = toolsFor(decision, parsed);
+  const allowed = toolsFor(decision, parsed, cart);
   const tools = await describeTools(client, allowed);
   const messages: LlmMessage[] = [
     { role: "system", content: systemPrompt(cart, gate.state, decision) },

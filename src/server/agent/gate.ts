@@ -107,11 +107,17 @@ export class ToolGate {
   }
 
   get cartIsEmpty(): boolean {
-    return (this.cart?.items.length ?? 0) === 0;
+    return (this.cart?.item_count ?? 0) === 0;
+  }
+
+  /** Dishes in the cart and in an order just read, those of friends included. */
+  private get knownLines() {
+    const friends = [...(this.cart?.group?.friends ?? []), ...(this.order?.friends ?? [])];
+    return [...(this.cart?.items ?? []), ...(this.order?.items ?? []), ...friends.flatMap((friend) => friend.items)];
   }
 
   isKnownAmount(amount: number): boolean {
-    const lines = [...(this.cart?.items ?? []), ...(this.order?.items ?? [])].flatMap((line) => [line.unit_price, line.line_total]);
+    const lines = this.knownLines.flatMap((line) => [line.unit_price, line.line_total]);
     const prices = [...this.seen.values()].map((dish) => dish.price);
     return [...lines, ...prices, this.cart?.total, this.order?.total, this.state.stated.maxTotal, HIGH_VALUE_LIMIT].includes(amount);
   }
@@ -119,8 +125,7 @@ export class ToolGate {
   /** What a model may talk about: dishes a tool returned as orderable in this turn, the cart, and an order just read. */
   isOnOffer(name: string): boolean {
     const orderable = [...this.seen.values()].filter((dish) => dish.orderable);
-    const known = [...orderable, ...(this.cart?.items ?? []), ...(this.order?.items ?? [])];
-    return known.some((dish) => baseName(dish.name).toLowerCase() === name);
+    return [...orderable, ...this.knownLines].some((dish) => baseName(dish.name).toLowerCase() === name);
   }
 
   private recordRefusal(tool: ToolName, args: Args, error: ToolError): { ok: false; error: ToolError } {
@@ -153,6 +158,11 @@ export class ToolGate {
     for (const dish of dishes) this.look(dish);
 
     if (got.view_cart) this.cart = got.view_cart;
+    if (got.share_cart) {
+      // The dishes stay the same, so an open bill still counts.
+      this.cart = got.share_cart.cart;
+      this.emit({ type: "cart", cart: this.cart });
+    }
     const changed = got.add_to_cart ?? got.update_cart_item ?? got.clear_cart;
     if (changed) {
       this.cart = changed;

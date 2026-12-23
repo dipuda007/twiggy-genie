@@ -12,7 +12,7 @@ async function openChat() {
   const { id } = await createConversation(db, userId);
   const reopen = () => openConversation(db, userId, id);
   async function send(message: string, confirmationId: string | null = null): Promise<ChatEvent[]> {
-    const stream = chatStream({ db, userId, conversation: await reopen(), message, confirmationId });
+    const stream = chatStream({ db, userId, conversation: await reopen(), message, confirmationId, origin: "http://twiggy.test" });
     const text = await new Response(stream).text();
     return text.trim().split("\n\n").map((line) => JSON.parse(line.slice("data: ".length)) as ChatEvent);
   }

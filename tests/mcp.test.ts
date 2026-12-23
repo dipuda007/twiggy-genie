@@ -134,7 +134,7 @@ describe("MCP over HTTP", () => {
 describe("in-process client", () => {
   it("goes through the same tools", async () => {
     const { userId } = await newUser({ allergens: ["gluten"] });
-    const client = await connectInProcess(userId);
+    const client = await connectInProcess(userId, "http://twiggy.test");
     const result = await client.callTool({ name: "add_to_cart", arguments: { dish_id: "D0003" } });
     expect(result.isError).toBe(true);
     await client.close();

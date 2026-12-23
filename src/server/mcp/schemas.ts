@@ -113,6 +113,15 @@ const restaurantView = z.object({
 
 const rulesView = z.object({ diet, allergens: z.array(z.string()) });
 
+const orderLine = z.object({
+  dish_id: z.string(),
+  name: z.string(),
+  quantity: z.number(),
+  unit_price: z.number(),
+  line_total: z.number(),
+});
+const cartLine = orderLine.extend({ spice_level: z.number(), veg_type: z.enum(["veg", "egg", "nonveg"]) });
+
 export const searchOutput = z.object({
   applied_rules: rulesView,
   restaurants: z.array(restaurantView.extend({ matching_dishes: z.array(dishView) })),
@@ -133,23 +142,33 @@ export const menuOutput = z.object({
 
 export const cartView = z.object({
   restaurant: z.object({ restaurant_id: z.string(), name: z.string(), is_open: z.boolean() }).nullable(),
-  items: z.array(
-    z.object({
-      dish_id: z.string(),
-      name: z.string(),
-      quantity: z.number(),
-      unit_price: z.number(),
-      line_total: z.number(),
-      spice_level: z.number(),
-      veg_type: z.enum(["veg", "egg", "nonveg"]),
-    }),
-  ),
+  items: z.array(cartLine).describe("The user's own dishes"),
+  group: z
+    .object({
+      path: z.string(),
+      friends: z.array(
+        z.object({
+          friend_id: z.string(),
+          name: z.string(),
+          applied_rules: rulesView,
+          items: z.array(cartLine),
+          subtotal: z.number(),
+        }),
+      ),
+    })
+    .optional()
+    .describe("Only in a group order. Friends choose their own dishes through the link, and only they can change them"),
   item_count: z.number(),
   total: z.number().describe("Rupees. Menu prices are all-inclusive, so there are no extra fees"),
   eta_minutes: z.number().nullable(),
   budget: z.number().nullable().describe("The limit in force: the lower of the profile budget and any stated limit"),
   applied_rules: rulesView,
   warnings: z.array(z.string()),
+});
+
+export const shareOutput = z.object({
+  link: z.string().describe("Give this to the user, who sends it to friends"),
+  cart: cartView,
 });
 
 const reason = z.enum(["ABOVE_2000", "OVER_BUDGET"]);
@@ -172,9 +191,11 @@ export const orderView = z.object({
   order_id: z.string(),
   status,
   restaurant: z.object({ restaurant_id: z.string(), name: z.string() }),
-  items: z.array(
-    z.object({ dish_id: z.string(), name: z.string(), quantity: z.number(), unit_price: z.number(), line_total: z.number() }),
-  ),
+  items: z.array(orderLine).describe("The user's own dishes"),
+  friends: z
+    .array(z.object({ name: z.string(), items: z.array(orderLine), subtotal: z.number() }))
+    .optional()
+    .describe("Only in a group order: what each friend chose"),
   total: z.number(),
   delivery_address: z.string(),
   placed_at: z.string(),
@@ -241,6 +262,7 @@ export type RestaurantView = z.infer<typeof restaurantView>;
 export type SearchOutput = z.infer<typeof searchOutput>;
 export type MenuOutput = z.infer<typeof menuOutput>;
 export type CartView = z.infer<typeof cartView>;
+export type ShareOutput = z.infer<typeof shareOutput>;
 export type PreviewOutput = z.infer<typeof previewOutput>;
 export type OrderView = z.infer<typeof orderView>;
 export type ProfileOutput = z.infer<typeof profileOutput>;

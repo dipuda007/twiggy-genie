@@ -12,14 +12,18 @@ import {
 } from "../domain/guards";
 import { DomainError } from "../errors";
 import type { AddToCartInput, CartView, PreviewInput, UpdateCartItemInput } from "../mcp/schemas";
+import { type Line, type OpenGroup, endGroup, loadOpenGroup } from "./friends";
 import { getProfile, type ProfileRow } from "./profile";
-import { allergenNotes, type DishRow, type RestaurantRow, rupees } from "./views";
+import { allergenNotes, type RestaurantRow, rupees } from "./views";
 
 export interface LoadedCart {
   profile: ProfileRow;
   row: typeof carts.$inferSelect;
+  /** Null while nobody has a dish in the cart. */
   restaurant: RestaurantRow | null;
-  lines: Array<{ dish: DishRow; quantity: number }>;
+  /** The user's own dishes. Those of friends are in `group`. */
+  lines: Line[];
+  group: OpenGroup | null;
   rules: FoodRules;
   /** The lower of the profile budget and the limit stated in chat. */
   budget: number | null;
@@ -33,6 +37,11 @@ export interface LoadedCart {
 export async function lockCart(tx: Db, userId: string): Promise<void> {
   await tx.insert(carts).values({ userId }).onConflictDoNothing();
   await tx.select({ userId: carts.userId }).from(carts).where(eq(carts.userId, userId)).for("update");
+}
+
+/** Everything the kitchen has to cook and the user has to pay. */
+export function allLines({ lines, group }: Pick<LoadedCart, "lines" | "group">): Line[] {
+  return [...lines, ...(group?.friends.flatMap((friend) => friend.lines) ?? [])];
 }
 
 export async function loadCart(db: Db, userId: string): Promise<LoadedCart> {
@@ -51,6 +60,8 @@ export async function loadCart(db: Db, userId: string): Promise<LoadedCart> {
     .innerJoin(dishes, eq(dishes.id, cartItems.dishId))
     .where(eq(cartItems.userId, userId))
     .orderBy(asc(cartItems.addedAt), asc(cartItems.dishId));
+  const group = await loadOpenGroup(db, userId);
+  const everything = allLines({ lines, group });
   const [restaurant] = row.restaurantId
     ? await db.select().from(restaurants).where(eq(restaurants.id, row.restaurantId))
     : [];
@@ -58,15 +69,20 @@ export async function loadCart(db: Db, userId: string): Promise<LoadedCart> {
   return {
     profile,
     row,
-    restaurant: lines.length > 0 ? (restaurant ?? null) : null,
+    restaurant: everything.length > 0 ? (restaurant ?? null) : null,
     lines,
+    group,
     rules: combineRules(profile, { diet: row.extraDiet, allergens: row.extraAllergens }),
     budget: limits.length > 0 ? Math.min(...limits) : null,
-    total: lines.reduce((sum, l) => sum + l.dish.price * l.quantity, 0),
+    total: totalOf(everything),
   };
 }
 
-function violationError(v: Violation, message: string, details: Record<string, unknown>): DomainError {
+export function totalOf(lines: Line[]): number {
+  return lines.reduce((sum, l) => sum + l.dish.price * l.quantity, 0);
+}
+
+export function violationError(v: Violation, message: string, details: Record<string, unknown>): DomainError {
   return new DomainError(v.code === "ALLERGEN" ? "ALLERGEN_BLOCKED" : "DIET_BLOCKED", message, details);
 }
 
@@ -78,6 +94,13 @@ export function cartBlockers(cart: LoadedCart): DomainError[] {
   for (const { dish } of cart.lines) {
     for (const v of checkDish(dish, cart.rules)) {
       blockers.push(violationError(v, v.message, { dish_id: dish.id }));
+    }
+  }
+  for (const { name, rules, lines } of cart.group?.friends ?? []) {
+    for (const { dish } of lines) {
+      for (const v of checkDish(dish, rules)) {
+        blockers.push(violationError(v, `For ${name}: ${v.message}`, { dish_id: dish.id, friend: name }));
+      }
     }
   }
   if (!restaurant.isOpen) {
@@ -96,11 +119,37 @@ export function cartBlockers(cart: LoadedCart): DomainError[] {
 
 export function cartEta(cart: LoadedCart): number | null {
   if (!cart.restaurant || cart.restaurant.city !== cart.profile.city) return null;
-  return etaMinutes(cart.lines.map((l) => l.dish.prepMinutes), cart.restaurant, cart.profile);
+  return etaMinutes(allLines(cart).map((l) => l.dish.prepMinutes), cart.restaurant, cart.profile);
+}
+
+function toCartLine({ dish, quantity }: Line): CartView["items"][number] {
+  return {
+    dish_id: dish.id,
+    name: dish.name,
+    quantity,
+    unit_price: dish.price,
+    line_total: dish.price * quantity,
+    spice_level: dish.spiceLevel,
+    veg_type: dish.vegType,
+  };
+}
+
+function toGroupView({ code, friends }: OpenGroup): CartView["group"] {
+  return {
+    path: `/group/${code}`,
+    friends: friends.map(({ id, name, rules, lines }) => ({
+      friend_id: id,
+      name,
+      applied_rules: rules,
+      items: lines.map(toCartLine),
+      subtotal: totalOf(lines),
+    })),
+  };
 }
 
 export function toCartView(cart: LoadedCart): CartView {
   const warnings = cart.restaurant ? cartBlockers(cart).map((b) => b.message) : [];
+  const friendNotes = (cart.group?.friends ?? []).flatMap(({ name, rules }) => allergenNotes(rules).map((note) => `For ${name}: ${note}`));
   if (cart.budget !== null && cart.total > cart.budget) {
     warnings.push(`${rupees(cart.total)} is over the ${rupees(cart.budget)} limit, so this order needs a second yes.`);
   }
@@ -113,21 +162,14 @@ export function toCartView(cart: LoadedCart): CartView {
       name: cart.restaurant.name,
       is_open: cart.restaurant.isOpen,
     },
-    items: cart.lines.map(({ dish, quantity }) => ({
-      dish_id: dish.id,
-      name: dish.name,
-      quantity,
-      unit_price: dish.price,
-      line_total: dish.price * quantity,
-      spice_level: dish.spiceLevel,
-      veg_type: dish.vegType,
-    })),
-    item_count: cart.lines.reduce((sum, l) => sum + l.quantity, 0),
+    items: cart.lines.map(toCartLine),
+    ...(cart.group && { group: toGroupView(cart.group) }),
+    item_count: allLines(cart).reduce((sum, l) => sum + l.quantity, 0),
     total: cart.total,
     eta_minutes: cartEta(cart),
     budget: cart.budget,
     applied_rules: cart.rules,
-    warnings: [...warnings, ...allergenNotes(cart.rules)],
+    warnings: [...warnings, ...allergenNotes(cart.rules), ...friendNotes],
   };
 }
 
@@ -191,6 +233,13 @@ export async function addToCart(db: Db, userId: string, input: AddToCartInput): 
     }
 
     const switching = cart.restaurant !== null && cart.restaurant.id !== restaurant.id;
+    if (switching && cart.group?.friends.some((friend) => friend.lines.length > 0)) {
+      // Not even replace_cart may throw away what friends chose. Clearing the cart says so plainly.
+      throw new DomainError(
+        "DIFFERENT_RESTAURANT",
+        `Not added. Your friends chose dishes from ${cart.restaurant?.name} for this group order. Order those first, or clear the cart to end the group order.`,
+      );
+    }
     if (switching && !input.replace_cart) {
       throw new DomainError(
         "DIFFERENT_RESTAURANT",
@@ -229,8 +278,9 @@ export async function updateCartItem(db: Db, userId: string, input: UpdateCartIt
   });
 }
 
-/** Empties the cart and forgets the limits stated for it. The saved profile still applies. */
-export async function resetCart(tx: Db, userId: string): Promise<void> {
+/** Empties the cart, forgets the limits stated for it and ends a group order. The saved profile still applies. */
+export async function resetCart(tx: Db, userId: string, orderId: string | null = null): Promise<void> {
+  await endGroup(tx, userId, orderId);
   await tx.delete(cartItems).where(eq(cartItems.userId, userId));
   await tx
     .update(carts)

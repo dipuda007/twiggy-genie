@@ -24,6 +24,15 @@ function itemLines(items: Array<Pick<CartLine, "name" | "quantity" | "line_total
   return items.map((i) => `- ${i.quantity} x ${i.name}: ${rupees(i.line_total)}`).join("\n");
 }
 
+type Friends = Array<{ name: string; items: Array<Pick<CartLine, "name" | "quantity" | "line_total">> }>;
+
+/** Everyone's dishes. In a group order each part says who it is for. */
+function dishLines(own: Parameters<typeof itemLines>[0], friends: Friends = []): string {
+  const parts = friends.filter((friend) => friend.items.length > 0).map(({ name, items }) => `For ${name}:\n${itemLines(items)}`);
+  if (parts.length > 0 && own.length > 0) parts.unshift(`For you:\n${itemLines(own)}`);
+  return parts.length > 0 ? parts.join("\n") : itemLines(own);
+}
+
 /** "Above ₹2,000 and over your ₹500 limit", or nothing for an ordinary bill. */
 function whyTwice({ reasons, cart }: PendingConfirmation): string {
   const parts: string[] = [];
@@ -41,7 +50,7 @@ export function billText(pending: PendingConfirmation): string {
   const unchecked = unverifiableAllergens(cart.applied_rules.allergens);
   return [
     `**${cart.restaurant?.name}**`,
-    itemLines(cart.items),
+    dishLines(cart.items, cart.group?.friends),
     "",
     `Total: **${rupees(total)}**, arrives in about ${cart.eta_minutes} minutes`,
     `Deliver to: ${address}`,
@@ -54,7 +63,7 @@ export function billText(pending: PendingConfirmation): string {
 export function orderPlacedText(order: OrderView): string {
   return [
     `Order placed with **${order.restaurant.name}**.`,
-    itemLines(order.items),
+    dishLines(order.items, order.friends),
     "",
     `Total: **${rupees(order.total)}**, arrives in about ${order.eta_minutes} minutes at ${order.delivery_address}.`,
     "You can cancel until the kitchen starts cooking.",
@@ -63,7 +72,7 @@ export function orderPlacedText(order: OrderView): string {
 
 /** After a no, or after "cancel" while a bill is open. */
 export function nothingOrdered(cart: CartView): Reply {
-  if (cart.items.length === 0) return reply("Okay. Tell me whenever you want something to eat.");
+  if (cart.item_count === 0) return reply("Okay. Tell me whenever you want something to eat.");
   return reply("Okay, nothing was ordered. Your cart is still there. What should I change?", ["Start over", "Show my cart"]);
 }
 
@@ -77,7 +86,8 @@ const STATUS_TEXT: Record<OrderView["status"], string> = {
 };
 
 export function orderStatusText(order: OrderView): string {
-  const items = order.items.map((i) => `${i.quantity} x ${i.name}`).join(", ");
+  const lines = [...order.items, ...(order.friends ?? []).flatMap((friend) => friend.items)];
+  const items = lines.map((i) => `${i.quantity} x ${i.name}`).join(", ");
   const status = `Your order from ${order.restaurant.name} (${items}, ${rupees(order.total)}) ${STATUS_TEXT[order.status]}.`;
   if (order.status === "DELIVERED" || order.status === "CANCELLED") return status;
   const minutesLeft = Math.ceil(order.eta_minutes - (Date.now() - Date.parse(order.placed_at)) / 60_000);

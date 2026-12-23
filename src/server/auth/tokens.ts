@@ -14,16 +14,20 @@ export interface AuthedUser {
 }
 
 /** Tokens are 256-bit random values, so a fast hash is enough; there is nothing to brute-force. */
-function sha256(secret: string): string {
+export function hashSecret(secret: string): string {
   return createHash("sha256").update(secret).digest("hex");
+}
+
+export function newSecret(): string {
+  return `twg_${randomBytes(32).toString("base64url")}`;
 }
 
 /** Returns the secret once. Only its hash is stored. */
 export async function issueToken(db: Db, userId: string, kind: TokenKind, label: string) {
-  const token = `twg_${randomBytes(32).toString("base64url")}`;
+  const token = newSecret();
   const id = newId("tok");
   const expiresAt = new Date(Date.now() + LIFETIME_DAYS[kind] * 86_400_000);
-  await db.insert(tokens).values({ id, userId, kind, label, hash: sha256(token), expiresAt });
+  await db.insert(tokens).values({ id, userId, kind, label, hash: hashSecret(token), expiresAt });
   return { id, label, token, expiresAt };
 }
 
@@ -33,7 +37,7 @@ export async function findTokenUser(db: Db, secret: string, kind: TokenKind): Pr
     .select({ id: users.id, name: users.name, email: users.email })
     .from(tokens)
     .innerJoin(users, eq(users.id, tokens.userId))
-    .where(and(eq(tokens.hash, sha256(secret)), eq(tokens.kind, kind), gt(tokens.expiresAt, new Date())));
+    .where(and(eq(tokens.hash, hashSecret(secret)), eq(tokens.kind, kind), gt(tokens.expiresAt, new Date())));
   return row ?? null;
 }
 
@@ -54,5 +58,5 @@ export async function revokeMcpToken(db: Db, userId: string, tokenId: string): P
 }
 
 export async function revokeSession(db: Db, secret: string): Promise<void> {
-  await db.delete(tokens).where(and(eq(tokens.hash, sha256(secret)), eq(tokens.kind, "session")));
+  await db.delete(tokens).where(and(eq(tokens.hash, hashSecret(secret)), eq(tokens.kind, "session")));
 }

@@ -135,13 +135,12 @@ export async function runTurn(input: TurnInput): Promise<TurnResult> {
 }
 
 function billReplies(cart: CartView | null): string[] {
-  return cart?.item_count === 1 ? ["Yes", "Make it two", "No"] : ["Yes", "No"];
+  return cart?.item_count === 1 && cart.items.length === 1 ? ["Yes", "Make it two", "No"] : ["Yes", "No"];
 }
 
 /** Every turn that touched the cart ends with the bill, whether or not the model remembered to preview. */
 async function showBill(gate: ToolGate, writer: Writer, { kind }: Decision, parsed: Parsed): Promise<void> {
-  const hasItems = (gate.cart?.items.length ?? 0) > 0;
-  if (!hasItems || (kind !== "act" && kind !== "by_code" && kind !== "accept")) return;
+  if (gate.cartIsEmpty || (kind !== "act" && kind !== "by_code" && kind !== "accept")) return;
   const wantsToSee = kind === "by_code" && parsed.intent === "show_cart";
   if (gate.cartChanges === 0 && !gate.preview && !wantsToSee) {
     // A question was answered while a bill is open. The bill did not change, so it still counts.

@@ -37,11 +37,30 @@ async function advance(db: Db, order: OrderRow): Promise<OrderRow> {
   });
 }
 
+function splitByEater(rows: Array<typeof orderItems.$inferSelect>): Pick<OrderView, "items" | "friends"> {
+  const linesOf = (friend: string) =>
+    rows
+      .filter((i) => i.friendName === friend)
+      .map((i) => ({
+        dish_id: i.dishId,
+        name: i.name,
+        quantity: i.quantity,
+        unit_price: i.unitPrice,
+        line_total: i.unitPrice * i.quantity,
+      }));
+  const names = [...new Set(rows.map((i) => i.friendName))].filter(Boolean);
+  const friends = names.map((name) => {
+    const items = linesOf(name);
+    return { name, items, subtotal: items.reduce((sum, i) => sum + i.line_total, 0) };
+  });
+  return { items: linesOf(""), ...(friends.length > 0 && { friends }) };
+}
+
 async function toViews(db: Db, rows: OrderRow[]): Promise<OrderView[]> {
   if (rows.length === 0) return [];
   const ids = rows.map((o) => o.id);
   const [items, events, places] = await Promise.all([
-    db.select().from(orderItems).where(inArray(orderItems.orderId, ids)).orderBy(asc(orderItems.dishId)),
+    db.select().from(orderItems).where(inArray(orderItems.orderId, ids)).orderBy(asc(orderItems.friendName), asc(orderItems.dishId)),
     db.select().from(orderEvents).where(inArray(orderEvents.orderId, ids)).orderBy(asc(orderEvents.at)),
     db
       .select({ id: restaurants.id, name: restaurants.name })
@@ -52,15 +71,7 @@ async function toViews(db: Db, rows: OrderRow[]): Promise<OrderView[]> {
     order_id: o.id,
     status: o.status,
     restaurant: { restaurant_id: o.restaurantId, name: places.find((p) => p.id === o.restaurantId)?.name ?? "" },
-    items: items
-      .filter((i) => i.orderId === o.id)
-      .map((i) => ({
-        dish_id: i.dishId,
-        name: i.name,
-        quantity: i.quantity,
-        unit_price: i.unitPrice,
-        line_total: i.unitPrice * i.quantity,
-      })),
+    ...splitByEater(items.filter((i) => i.orderId === o.id)),
     total: o.total,
     delivery_address: o.deliveryAddress,
     placed_at: o.placedAt.toISOString(),

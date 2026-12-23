@@ -7,6 +7,7 @@ import { DomainError } from "../errors";
 import { newId } from "../ids";
 import type { OrderView, PreviewInput, PreviewOutput } from "../mcp/schemas";
 import { cartBlockers, cartEta, type LoadedCart, loadCart, lockCart, resetCart, saveStated, toCartView } from "./cart";
+import type { Line } from "./friends";
 import { getOrder } from "./orders";
 import { fullAddress } from "./profile";
 import { rupees } from "./views";
@@ -15,9 +16,10 @@ const CONFIRMATION_TTL_MS = 10 * 60_000;
 
 /** Hash of exactly what the user agreed to. Any change to it makes the confirmation useless. */
 function fingerprint(cart: LoadedCart): string {
-  const lines = cart.lines.map((l) => [l.dish.id, l.quantity, l.dish.price]).sort();
+  const priced = (lines: Line[]) => lines.map((l) => [l.dish.id, l.quantity, l.dish.price]).sort();
+  const friends = (cart.group?.friends ?? []).filter((f) => f.lines.length > 0).map((f) => [f.name, priced(f.lines)]);
   return createHash("sha256")
-    .update(JSON.stringify([cart.row.restaurantId, lines, fullAddress(cart.profile), cart.budget]))
+    .update(JSON.stringify([cart.row.restaurantId, priced(cart.lines), friends, fullAddress(cart.profile), cart.budget]))
     .digest("hex");
 }
 
@@ -130,18 +132,22 @@ export async function placeOrder(db: Db, userId: string, confirmationId: string)
       deliveryAddress: fullAddress(cart.profile),
       placedAt,
     });
+    const eaters = [{ name: "", lines: cart.lines }, ...(cart.group?.friends ?? [])];
     await tx.insert(orderItems).values(
-      cart.lines.map((l) => ({
-        orderId,
-        dishId: l.dish.id,
-        name: l.dish.name,
-        unitPrice: l.dish.price,
-        quantity: l.quantity,
-      })),
+      eaters.flatMap(({ name: friendName, lines }) =>
+        lines.map(({ dish, quantity }) => ({
+          orderId,
+          friendName,
+          dishId: dish.id,
+          name: dish.name,
+          unitPrice: dish.price,
+          quantity,
+        })),
+      ),
     );
     await tx.insert(orderEvents).values({ orderId, status: "PLACED", at: placedAt });
     await tx.update(confirmations).set({ status: "used", orderId }).where(eq(confirmations.id, confirmation.id));
-    await resetCart(tx, userId);
+    await resetCart(tx, userId, orderId);
     return { placed: true, orderId };
   });
 

@@ -33,7 +33,8 @@ export function POST(req: Request) {
     const conversation = conversation_id
       ? await openConversation(db, user.id, conversation_id)
       : await createConversation(db, user.id);
-    return new Response(chatStream({ db, userId: user.id, conversation, message, confirmationId: confirmation_id ?? null }), {
+    const confirmationId = confirmation_id ?? null;
+    return new Response(chatStream({ db, userId: user.id, conversation, message, confirmationId, origin: new URL(req.url).origin }), {
       headers: { "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-cache, no-transform" },
     });
   });

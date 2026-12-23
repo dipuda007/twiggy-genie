@@ -1,5 +1,5 @@
 /** One short line per tool call for the visible trace. */
-import type { CartView, MenuOutput, OrderView, PreviewOutput, ProfileOutput, SearchOutput } from "../mcp/schemas";
+import type { CartView, MenuOutput, OrderView, PreviewOutput, ProfileOutput, SearchOutput, ShareOutput } from "../mcp/schemas";
 
 /** What each tool returns when it succeeds. */
 export type ToolOutputs = {
@@ -9,6 +9,7 @@ export type ToolOutputs = {
   update_cart_item: CartView;
   clear_cart: CartView;
   view_cart: CartView;
+  share_cart: ShareOutput;
   preview_order: PreviewOutput;
   place_order: OrderView;
   track_order: OrderView;
@@ -38,8 +39,9 @@ export function summariseError(error: { code: string; message: string }): string
 
 function cartSummary(cart: CartView): string {
   if (!cart.restaurant) return "The cart is empty";
-  const items = cart.items.map((i) => `${i.quantity} x ${i.name}`).join(", ");
-  return `Cart: ${items} from ${cart.restaurant.name}, ${rupees(cart.total)}`;
+  const own = cart.items.map((i) => `${i.quantity} x ${i.name}`);
+  const friends = (cart.group?.friends ?? []).filter((f) => f.items.length > 0).map((f) => `${f.name}'s dishes`);
+  return `Cart: ${[...own, ...friends].join(", ")} from ${cart.restaurant.name}, ${rupees(cart.total)}`;
 }
 
 function searchSummary(result: SearchOutput): string {
@@ -61,6 +63,7 @@ const SUMMARIES: { [T in ToolName]: (output: ToolOutputs[T]) => string } = {
   update_cart_item: cartSummary,
   clear_cart: cartSummary,
   view_cart: cartSummary,
+  share_cart: () => "Link for friends is ready",
   preview_order: (preview) => `Preview ready: ${rupees(preview.total)}, about ${preview.eta_minutes} min. Waiting for a yes`,
   place_order: (order) => `Order placed with ${order.restaurant.name}, ${rupees(order.total)}`,
   track_order: (order) => `Order is ${order.status.toLowerCase().replaceAll("_", " ")}`,

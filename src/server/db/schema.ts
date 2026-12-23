@@ -137,12 +137,14 @@ export const orderItems = pgTable(
   "order_items",
   {
     orderId: text("order_id").notNull().references(() => orders.id, { onDelete: "cascade" }),
+    /** Who the dish is for in a group order. Empty for the user who placed the order. */
+    friendName: text("friend_name").notNull().default(""),
     dishId: text("dish_id").notNull().references(() => dishes.id),
     name: text("name").notNull(),
     unitPrice: integer("unit_price").notNull(),
     quantity: integer("quantity").notNull(),
   },
-  (t) => [primaryKey({ columns: [t.orderId, t.dishId] })],
+  (t) => [primaryKey({ columns: [t.orderId, t.friendName, t.dishId] })],
 ).enableRLS();
 
 export const orderEvents = pgTable(
@@ -153,6 +155,50 @@ export const orderEvents = pgTable(
     at: timestamp("at", { withTimezone: true }).notNull(),
   },
   (t) => [primaryKey({ columns: [t.orderId, t.status] })],
+).enableRLS();
+
+/**
+ * A link that lets friends add their own dishes to the cart of `hostId`. It stays open until
+ * the order is placed or the cart is cleared.
+ */
+export const groups = pgTable(
+  "groups",
+  {
+    /** The unguessable part of the link. */
+    code: text("code").primaryKey(),
+    hostId: text("host_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    status: text("status").$type<"open" | "ordered" | "closed">().notNull().default("open"),
+    orderId: text("order_id").references(() => orders.id),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("groups_one_open").on(t.hostId).where(sql`${t.status} = 'open'`)],
+).enableRLS();
+
+/** Friends need no account. A cookie holds their secret, and only its hash is stored. */
+export const groupFriends = pgTable(
+  "group_friends",
+  {
+    id: text("id").primaryKey(),
+    groupCode: text("group_code").notNull().references(() => groups.code, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    diet: text("diet").$type<Diet>().notNull(),
+    allergens: jsonb("allergens").$type<string[]>().notNull().default([]),
+    hash: text("hash").notNull().unique(),
+    joinedAt: timestamp("joined_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  // Two people called Ravi could not tell their dishes apart on the bill.
+  (t) => [uniqueIndex("group_friends_name").on(t.groupCode, sql`lower(${t.name})`)],
+).enableRLS();
+
+export const groupItems = pgTable(
+  "group_items",
+  {
+    friendId: text("friend_id").notNull().references(() => groupFriends.id, { onDelete: "cascade" }),
+    dishId: text("dish_id").notNull().references(() => dishes.id),
+    quantity: integer("quantity").notNull(),
+    addedAt: timestamp("added_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.friendId, t.dishId] }), check("group_items_qty", sql`${t.quantity} between 1 and 20`)],
 ).enableRLS();
 
 /**

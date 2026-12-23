@@ -28,11 +28,11 @@ export type Decision =
   | { kind: "act" };
 
 const BY_CODE: Intent[] = [
-  "show_cart", "clear_cart", "track_order", "ask_dish", "ask_cancelling", "cancel_order", "keep_order", "change_address", "drop_rules",
+  "show_cart", "share_cart", "clear_cart", "track_order", "ask_dish", "ask_cancelling", "cancel_order", "keep_order", "change_address", "drop_rules",
 ];
 
 /** What may still be done while it is unclear what the user is allergic to: nothing that leads to an order. */
-const NO_FOOD: Intent[] = ["clear_cart", "track_order", "ask_dish", "ask_cancelling", "cancel_order", "keep_order", "change_address"];
+const NO_FOOD: Intent[] = ["share_cart", "clear_cart", "track_order", "ask_dish", "ask_cancelling", "cancel_order", "keep_order", "change_address"];
 
 type Turn = {
   parsed: Parsed;
@@ -51,7 +51,7 @@ export function decideTurn({ parsed, state, cart, confirmationId, hasModel }: Tu
     if (pending && pending.confirmation_id === confirmationId) return { kind: "confirm" };
     if (!pending && question && !confirmationId) return { kind: "accept" };
     if (parsed.allergyDoubt) return { kind: "ask", reason: "which_allergen" };
-    return cart.items.length > 0 ? { kind: "new_bill" } : { kind: "ask", reason: "nothing_specific" };
+    return cart.item_count > 0 ? { kind: "new_bill" } : { kind: "ask", reason: "nothing_specific" };
   }
   if (parsed.intent === "cancel_order" && question?.kind === "cancel_order") return { kind: "accept" };
   // "Cancel it" with nothing open means the order that was placed.
@@ -71,7 +71,7 @@ export function decideTurn({ parsed, state, cart, confirmationId, hasModel }: Tu
   // One question is enough. After "anything" the agent picks something, unless there is a cart to go on with.
   // Words it does not understand are no reason to put a dish in the cart.
   if (!parsed.handsOver) return { kind: "ask", reason: doubt };
-  return cart.items.length > 0 ? { kind: "new_bill" } : { kind: "act" };
+  return cart.item_count > 0 ? { kind: "new_bill" } : { kind: "act" };
 }
 
 function findDoubt(parsed: Parsed, cart: CartView): AskReason | null {
