@@ -24,6 +24,10 @@ export function Landing() {
             Twiggy Genie takes a food order in plain words, by typing or by voice. It searches restaurants near you, fills the
             cart, shows you the bill, and follows the order to your door.
           </p>
+          <p className="mt-4 max-w-prose text-lg">
+            Ordering together? Send your friends a link. Each of them picks from the same menu, with their own diet and allergies
+            checked.
+          </p>
           <div className="mt-8 flex flex-wrap gap-3">
             <DemoButton />
             <ButtonLink href="/signup" look="outline">
