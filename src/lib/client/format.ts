@@ -63,3 +63,10 @@ export function statusSentence(status: OrderStatus, restaurant: string): string 
 export function allergenLabel(allergen: string): string {
   return allergen.replaceAll("_", " ");
 }
+
+/** The diet and allergies that someone's dishes were checked against. */
+export function rulesText({ diet, allergens }: { diet: Diet; allergens: string[] }): string {
+  const rules = allergens.map((allergen) => `no ${allergenLabel(allergen)}`);
+  if (diet !== "nonveg") rules.unshift(DIET_LABELS[diet]);
+  return rules.length > 0 ? rules.join(", ") : "No diet or allergy limits";
+}

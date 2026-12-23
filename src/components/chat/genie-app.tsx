@@ -17,7 +17,7 @@ import { Welcome } from "./welcome";
 export function GenieApp() {
   const cart = useCart(() => chat.cartEdited());
   const voice = useSpeechOutput();
-  const chat = useChat({ onCart: cart.show, onOrder: cart.refresh, onReply: voice.speak });
+  const chat = useChat({ onCart: cart.show, onCartStale: cart.refresh, onReply: voice.speak });
   const input = useRef<HTMLTextAreaElement>(null);
   const [placeholder, setPlaceholder] = useState("What would you like to eat?");
   const { state } = chat;
@@ -37,6 +37,9 @@ export function GenieApp() {
     locked: state.phase !== "ready",
     onQuantity: cart.setQuantity,
     onClear: cart.clear,
+    onShare: cart.share,
+    onStopSharing: cart.stopSharing,
+    onRemoveFriend: cart.removeFriend,
   };
 
   return (

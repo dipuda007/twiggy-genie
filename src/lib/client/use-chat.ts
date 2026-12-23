@@ -10,8 +10,8 @@ import type { ChatHistory, Me } from "./types";
 
 type Listeners = {
   onCart: (cart: CartView) => void;
-  /** An order empties the cart, so the panel has to load it again. */
-  onOrder: () => void;
+  /** The cart may be another one now, so the panel has to load it again. */
+  onCartStale: () => void;
   onReply: (text: string) => void;
 };
 
@@ -48,7 +48,7 @@ async function waitForReply(question: string, askedAt: number, isWanted: () => b
   return null;
 }
 
-export function useChat({ onCart, onOrder, onReply }: Listeners) {
+export function useChat({ onCart, onCartStale, onReply }: Listeners) {
   const [state, dispatch] = useReducer(chatReducer, initialChat);
   /** The latest load or message. Older ones see that they were replaced and stop. */
   const request = useRef<AbortController | null>(null);
@@ -109,12 +109,13 @@ export function useChat({ onCart, onOrder, onReply }: Listeners) {
       for await (const event of streamChat(message, controller.signal)) {
         if (event.type === "error") throw new ApiError(event.code, event.message);
         if (event.type === "cart") onCart(event.cart);
-        if (event.type === "order") onOrder();
+        // An order empties the cart.
+        if (event.type === "order") onCartStale();
         if (event.type === "done") {
           finished = true;
           onReply(event.message.content);
-          // Another tab may have changed the cart, so show the one this bill is for.
-          if (event.pending_confirmation) onCart(event.pending_confirmation.cart);
+          // Another tab or a friend in a group order may have changed it.
+          if (event.pending_confirmation) onCartStale();
         }
         dispatch({ type: "event", event });
       }

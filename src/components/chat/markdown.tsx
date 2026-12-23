@@ -3,6 +3,7 @@ import { Fragment, type ReactNode } from "react";
 /**
  * Renders the small part of markdown the genie uses: bold, line breaks and bullet lists.
  * Everything becomes React text nodes, so HTML in a reply is shown as text and never runs.
+ * Only a link to a group order on this site can be clicked, because a model could write any other.
  */
 export function Markdown({ text }: { text: string }) {
   const blocks: ReactNode[] = [];
@@ -38,5 +39,17 @@ export function Markdown({ text }: { text: string }) {
 function withBold(line: string): ReactNode {
   return line
     .split(/\*\*(.+?)\*\*/)
-    .map((part, i) => (i % 2 === 1 ? <strong key={i}>{part}</strong> : <Fragment key={i}>{part}</Fragment>));
+    .map((part, i) => (i % 2 === 1 ? <strong key={i}>{part}</strong> : <Fragment key={i}>{withGroupLinks(part)}</Fragment>));
+}
+
+function withGroupLinks(text: string): ReactNode {
+  return text.split(/(https?:\/\/\S+\/group\/[\w-]+)/).map((part, i) =>
+    i % 2 === 1 && part.startsWith(`${window.location.origin}/group/`) ? (
+      <a key={i} href={part} target="_blank" className="font-semibold underline underline-offset-4">
+        {part}
+      </a>
+    ) : (
+      part
+    ),
+  );
 }

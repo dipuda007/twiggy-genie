@@ -10,14 +10,18 @@ export function otherAllergens(allergens: string[]): string {
   return allergens.filter((allergen) => !known.includes(allergen)).join(", ");
 }
 
+/** The chips and the text field share one name, and the text can hold several allergens. */
+export function readAllergens(form: FormData): string[] {
+  const words = form.getAll("allergens").flatMap((value) => String(value).split(","));
+  return words.map((word) => word.trim()).filter(Boolean);
+}
+
 /** Reads the fields drawn by ProfileFields. The server validates them again. */
 export function readProfile(form: FormData): Profile {
   const text = (name: string) => String(form.get(name) ?? "").trim();
-  // The chips and the text field share one name, and the text can hold several allergens.
-  const allergens = form.getAll("allergens").flatMap((value) => String(value).split(","));
   return {
     diet: text("diet") as Diet,
-    allergens: allergens.map((word) => word.trim()).filter(Boolean),
+    allergens: readAllergens(form),
     budget: text("budget") ? Number(text("budget")) : null,
     city: text("city") as City,
     area: text("area"),

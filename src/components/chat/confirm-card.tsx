@@ -33,7 +33,7 @@ export function ConfirmCard({ entry, active, replying, onConfirm, onChange }: Pr
   return (
     <Bill copy={second ? "pink" : "white"} title={second ? "Please confirm again" : "Check your bill"} side={cart.restaurant?.name}>
       {second && <WhyTwice entry={entry} />}
-      <BillTable items={cart.items} total={pending.total} />
+      <BillTable items={cart.items} friends={cart.group?.friends} total={pending.total} />
       <BillFacts facts={facts} />
       {replaced && <p className="mt-4 font-semibold">This bill was replaced by the newer one below.</p>}
       {active && !second && (

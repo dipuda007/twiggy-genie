@@ -36,7 +36,7 @@ export function OrderDetails({ order }: { order: OrderView }) {
   return (
     <>
       <div className="grid items-start gap-x-8 gap-y-4 sm:grid-cols-[1fr_12rem]">
-        <BillTable items={order.items} total={order.total} />
+        <BillTable items={order.items} friends={order.friends} total={order.total} />
         <OrderSteps order={order} />
       </div>
       <BillFacts facts={facts} />

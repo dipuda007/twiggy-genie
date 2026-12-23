@@ -46,6 +46,6 @@ export function CartSheet({ cart, children }: { cart: CartView | null; children:
 
 function summary(cart: CartView | null): string {
   if (!cart) return "Loading your cart";
-  if (cart.items.length === 0) return "Your cart is empty";
+  if (cart.item_count === 0) return "Your cart is empty";
   return `${itemCount(cart)}, ${rupees(cart.total)}`;
 }
