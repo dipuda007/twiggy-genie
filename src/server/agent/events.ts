@@ -14,11 +14,13 @@ export type TraceStep = {
   ms: number | null;
 };
 
-/** The order the user has seen a preview of and has not said yes to yet. */
+/** The bill the user has seen and has not said yes to yet, with all that is needed to show it again. */
 export type PendingConfirmation = {
   confirmation_id: string;
   expires_at: string;
   total: number;
+  cart: CartView;
+  delivery_address: string;
   /** 2 means the user already said yes once and has to say it again. */
   step: 1 | 2;
   reasons: ("ABOVE_2000" | "OVER_BUDGET")[];
@@ -29,6 +31,8 @@ export type ChatMessage = {
   role: "user" | "assistant";
   content: string;
   trace: TraceStep[];
+  /** What wrote this message: a model name or "rules". Null for messages of the user. */
+  engine: string | null;
   created_at: string;
 };
 

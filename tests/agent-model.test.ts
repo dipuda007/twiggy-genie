@@ -1,0 +1,139 @@
+/** The model engine with a scripted model: what it is given, what is refused, and who takes over. */
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { adds, fakeModel, provider, startChat, toolsIn } from "./agent-helpers";
+
+afterEach(() => vi.unstubAllGlobals());
+
+const MYSORE_DOSA = "D0001";
+const PANEER_BIRYANI = "D0486";
+const toolsOffered = (body: string) =>
+  (JSON.parse(body) as { tools: Array<{ function: { name: string } }> }).tools.map((tool) => tool.function.name);
+
+describe("limits the model cannot forget", () => {
+  it("adds stated limits to its calls and previews even when it does not", async () => {
+    const requests = fakeModel([
+      { calls: [{ name: "search_restaurants", args: { query: "dosa", max_price: 900, diet: null } }] },
+      { text: "Here is a dosa." },
+    ]);
+    const chat = await startChat({ city: "Bengaluru" }, [provider("one")]);
+    const turn = await chat.say("a dosa under 300, no peanuts");
+    const search = turn.trace.find((step) => step.tool === "search_restaurants");
+    expect(search?.args).toMatchObject({ query: "dosa", max_price: 300, exclude_allergens: ["peanut"] });
+    expect(turn.engine).toBe("one-model");
+    expect(turn.usage.promptTokens).toBe(2000);
+    expect(toolsOffered(requests[0]!.body)).not.toContain("place_order");
+    expect(toolsOffered(requests[0]!.body)).not.toContain("cancel_order");
+  });
+
+  it("keeps the stricter rules a model adds itself, even next to a null", async () => {
+    fakeModel([
+      { calls: [{ name: "search_restaurants", args: { max_price: 200, cuisine: null, exclude_allergens: ["soy"] } }] },
+      { text: "Here you go." },
+    ]);
+    const chat = await startChat({ city: "Bengaluru" }, [provider("one")]);
+    const turn = await chat.say("dinner under 300, no peanuts");
+    const search = turn.trace.find((step) => step.tool === "search_restaurants");
+    expect(search?.args).toEqual({ max_price: 200, exclude_allergens: ["peanut", "soy"] });
+  });
+
+  it("sends the stated rules with the bill as well", async () => {
+    fakeModel([{ calls: [{ name: "search_restaurants", args: { query: "paneer biryani" } }] }, adds(PANEER_BIRYANI)]);
+    const chat = await startChat({ city: "Mumbai" }, [provider("one")]);
+    const turn = await chat.say("paneer biryani under 900, I am allergic to peanuts");
+    const preview = turn.trace.find((step) => step.tool === "preview_order");
+    expect(preview?.args).toEqual({ exclude_allergens: ["peanut"], max_total: 900 });
+  });
+});
+
+describe("what the model may do", () => {
+  it("cannot order, and never sees a confirmation id", async () => {
+    const chat = await startChat({ city: "Mumbai" }, [provider("one")]);
+    const requests = fakeModel([
+      { calls: [{ name: "search_restaurants", args: { query: "paneer biryani" } }] },
+      adds(PANEER_BIRYANI),
+      { calls: [{ name: "preview_order", args: {} }] },
+      { calls: [{ name: "place_order", args: { confirmation_id: "cnf_guess" } }] },
+      { text: "Your order has been placed. Enjoy!" },
+    ]);
+    const turn = await chat.say("paneer biryani");
+    expect(await chat.latestOrder()).toBeNull();
+    expect(turn.state.pending).not.toBeNull();
+    expect(requests.map((r) => r.body).join()).not.toContain(turn.state.pending!.confirmation_id);
+    expect(turn.text).not.toContain("has been placed");
+    expect(turn.text).toContain("Reply yes to order");
+  });
+
+  it("adds a dish once, however often it asks", async () => {
+    fakeModel([adds(MYSORE_DOSA), adds(MYSORE_DOSA), adds(MYSORE_DOSA)]);
+    const chat = await startChat({ city: "Bengaluru" }, [provider("one")]);
+    await chat.say("one mysore masala dosa");
+    expect((await chat.cart()).items).toMatchObject([{ dish_id: MYSORE_DOSA, quantity: 1 }]);
+  });
+
+  it.each([["something nice"], ["which desserts do you have?"]])("can look things up but change nothing on: %s", async (message) => {
+    const requests = fakeModel([{ text: "Craving a ₹99 snack or a meal?" }]);
+    const chat = await startChat({ city: "Delhi" }, [provider("one")]);
+    expect((await chat.say(message)).text).toBe("Craving a ₹99 snack or a meal?");
+    expect(toolsOffered(requests[0]!.body).sort()).toEqual(["get_menu", "get_profile", "search_restaurants", "track_order"]);
+  });
+
+  it.each([null, ["dosa"], "dosa", 5])("survives tool arguments that are no object: %j", async (args) => {
+    fakeModel([{ calls: [{ name: "get_profile", args }] }, adds(MYSORE_DOSA)]);
+    const chat = await startChat({ city: "Bengaluru" }, [provider("one")]);
+    await chat.say("mysore masala dosa");
+    expect((await chat.cart()).item_count).toBe(1);
+  });
+});
+
+describe("what the model may say", () => {
+  it("does not claim a cart change that never happened", async () => {
+    fakeModel([{ text: "I have added 2 Masala Dosas to your cart. Anything else?" }]);
+    const chat = await startChat({ city: "Bengaluru" }, [provider("one")]);
+    expect((await chat.say("2 masala dosa")).text).toBe("Anything else?");
+  });
+
+  it("does not recommend a dish that breaks the rules", async () => {
+    fakeModel([{ text: "Try the Kung Pao Chicken from Dragon Hub 67. It is peanut free and safe for you. What do you think?" }]);
+    const chat = await startChat({ allergens: ["peanut"], city: "Delhi" }, [provider("one")]);
+    expect((await chat.say("something chinese")).text).toBe("What do you think?");
+  });
+});
+
+describe("when a model fails", () => {
+  it("moves to the next provider, then to the rules", async () => {
+    const requests = fakeModel([{ status: 429 }, { text: "Which dish?" }, { status: 500 }, { status: 503 }]);
+    const chat = await startChat({ city: "Delhi" }, [provider("one"), provider("two")]);
+    expect((await chat.say("something nice")).engine).toBe("two-model");
+    expect(requests.map((r) => r.url)).toEqual(["https://one.test", "https://two.test"]);
+
+    expect((await chat.say("kuch teekha 300 ke andar")).engine).toBe("rules");
+    expect((await chat.cart()).total).toBeLessThanOrEqual(300);
+  });
+
+  it("still shows the bill when it fails after it added the dish", async () => {
+    fakeModel([adds(MYSORE_DOSA), { status: 500 }]);
+    const chat = await startChat({ city: "Bengaluru" }, [provider("one")]);
+    const turn = await chat.say("mysore masala dosa");
+    expect(turn.engine).toBe("one-model");
+    expect(turn.text).toContain("Reply yes to order");
+  });
+
+  it("names the rules engine when the model said and did nothing", async () => {
+    fakeModel([{ text: "" }]);
+    const chat = await startChat({ city: "Bengaluru" }, [provider("one")]);
+    const turn = await chat.say("masala dosa");
+    expect(turn.engine).toBe("rules");
+    expect(turn.text).toContain("Masala Dosa");
+  });
+
+  it("lets code answer orders, bills and yes without a model", async () => {
+    const requests = fakeModel([{ status: 500 }]);
+    const chat = await startChat({ city: "Mumbai" }, [provider("one")]);
+    await chat.say("egg biryani");
+    requests.length = 0;
+    for (const message of ["show my cart", "yes", "where is my order", "cancel my order"]) await chat.say(message);
+    expect(requests).toEqual([]);
+    expect(toolsIn(await chat.say("where is my order"))).toContain("track_order");
+    expect((await chat.latestOrder())?.status).toBe("CANCELLED");
+  });
+});

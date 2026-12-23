@@ -21,18 +21,19 @@ export function rupees(amount: number): string {
   return `₹${amount.toLocaleString("en-IN")}`;
 }
 
-/** Tool messages talk about "the user" because models read them. This turns them towards the user. */
-export function forUser(message: string): string {
-  return message
-    .replace(/^Not (added|placed)( yet)?\. /, "")
-    .replace(/which this user must avoid/g, "which you avoid")
-    .replace(/the user's/g, "your")
-    .replace(/the user must/g, "you must")
-    .replace(/the user/g, "you");
+/** Error messages start with what did not happen. In a reply, the sentence before already says that. */
+export function reasonOnly(message: string): string {
+  return message.replace(/^Not (?:added|placed)(?: yet)?\. /, "");
 }
 
+/** Two errors tell a model what to do next. The trace says it for the person who reads it. */
+const ERROR_SUMMARIES: Record<string, string> = {
+  SECOND_CONFIRMATION_REQUIRED: "Not placed yet: this total needs a second yes",
+  DIFFERENT_RESTAURANT: "Not added: the cart has dishes from another restaurant",
+};
+
 export function summariseError(error: { code: string; message: string }): string {
-  return error.code === "SECOND_CONFIRMATION_REQUIRED" ? "Not placed yet: this total needs a second yes" : forUser(error.message);
+  return ERROR_SUMMARIES[error.code] ?? reasonOnly(error.message);
 }
 
 function cartSummary(cart: CartView): string {
@@ -49,7 +50,7 @@ function searchSummary(result: SearchOutput): string {
     return `${places} matched. Top: ${dish.name} at ${top.name}, ${rupees(dish.price)}`;
   }
   const blocked = result.blocked_matches[0];
-  return blocked ? `Nothing you can have. ${forUser(blocked.reason)}` : "Nothing matched";
+  return blocked ? `Nothing you can have. ${blocked.reason}` : "Nothing matched";
 }
 
 const SUMMARIES: { [T in ToolName]: (output: ToolOutputs[T]) => string } = {

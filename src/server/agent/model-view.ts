@@ -14,6 +14,8 @@ function shortDish(dish: DishView) {
     price: dish.price,
     spice: dish.spice_level,
     veg_type: dish.veg_type,
+    jain_friendly: dish.jain_friendly,
+    allergens: dish.allergens,
     rating: dish.rating,
     eta_minutes: dish.eta_minutes,
   };

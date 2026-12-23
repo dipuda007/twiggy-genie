@@ -1,0 +1,56 @@
+import { describe, expect, it } from "vitest";
+import { ClaimFilter, type Facts, mayBeSaid } from "@/server/agent/claims";
+
+const nothingDone: Facts = { orderLookedUp: false, cartChanges: 0, isOnOffer: () => false };
+const dosaAdded: Facts = { ...nothingDone, cartChanges: 1, isOnOffer: (name) => name === "masala dosa" };
+
+describe("sentences of a model that code knows to be false", () => {
+  it.each([
+    "Order confirmed!",
+    "Successfully ordered your dosa.",
+    "I have placed your order.",
+    "Aapka order place ho gaya hai.",
+    "Order laga diya hai, bas 30 minute.",
+    "Done! Your food is on its way.",
+    "The order went through.",
+    "Your biryani will arrive in 40 minutes.",
+  ])("no order was looked up: %s", (sentence) => {
+    expect(mayBeSaid(sentence, dosaAdded)).toBe(false);
+  });
+
+  it.each(["I have added 2 Masala Dosas to your cart.", "Dosa cart mein daal diya hai.", "I swapped it."])("the cart did not change: %s", (sentence) => {
+    expect(mayBeSaid(sentence, nothingDone)).toBe(false);
+  });
+
+  it.each(["It is peanut free.", "This one is safe for you.", "Try the Kung Pao Chicken from Dragon Hub 67."])(
+    "nobody checked that: %s",
+    (sentence) => {
+      expect(mayBeSaid(sentence, dosaAdded)).toBe(false);
+    },
+  );
+});
+
+describe("sentences that are fine", () => {
+  it.each([
+    "I added a Masala Dosa.",
+    "Nothing is ordered yet.",
+    "Your order has not been placed.",
+    "Should I put it in your cart?",
+    "Kung Pao Chicken contains peanut, so I left it out.",
+    "Which cuisine do you like?",
+  ])("%s", (sentence) => {
+    expect(mayBeSaid(sentence, dosaAdded)).toBe(true);
+  });
+
+  it("an order that was read may be described", () => {
+    expect(mayBeSaid("Your order is on its way.", { ...dosaAdded, orderLookedUp: true })).toBe(true);
+  });
+});
+
+it("drops one sentence out of a stream and keeps the others", () => {
+  let shown = "";
+  const filter = new ClaimFilter((text) => (shown += text), dosaAdded);
+  for (const piece of ["I picked Masala Do", "sa. Your order is con", "firmed! Anything", " else?"]) filter.push(piece);
+  filter.end();
+  expect(shown).toBe("I picked Masala Dosa. Anything else?");
+});

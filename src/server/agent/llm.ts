@@ -34,6 +34,8 @@ type Chunk = {
 /** The model side of one turn. A provider that failed is not tried again in the same turn. */
 export class LlmSession {
   usage: Usage = { promptTokens: 0, completionTokens: 0, costUsd: 0 };
+  /** The model that answered last. Null until one did. */
+  answeredBy: string | null = null;
 
   constructor(
     private readonly providers: Provider[],
@@ -49,10 +51,12 @@ export class LlmSession {
     for (let provider = this.providers[0]; provider; provider = this.providers[0]) {
       let streamed = false;
       try {
-        return await this.request(provider, messages, tools, (delta) => {
+        const reply = await this.request(provider, messages, tools, (delta) => {
           streamed = true;
           onText(delta);
         });
+        this.answeredBy = provider.model;
+        return reply;
       } catch (error) {
         console.warn(`${provider.name} failed: ${error instanceof Error ? error.message : "unknown error"}`);
         this.providers.shift();

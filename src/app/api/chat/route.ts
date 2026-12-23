@@ -10,6 +10,8 @@ export const maxDuration = 60;
 const chatInput = z.object({
   message: z.string().trim().min(1).max(1000),
   conversation_id: z.string().max(100).optional(),
+  /** The bill on the page when the message was sent, so a yes cannot place a different one. */
+  confirmation_id: z.string().max(100).nullish(),
 });
 
 export function GET(req: Request) {
@@ -27,11 +29,11 @@ export function GET(req: Request) {
 export function POST(req: Request) {
   return respondAs(req, async (db, user) => {
     rateLimit(`chat:${user.id}`, 20, 60_000);
-    const input = chatInput.parse(await req.json());
-    const conversation = input.conversation_id
-      ? await openConversation(db, user.id, input.conversation_id)
+    const { message, conversation_id, confirmation_id } = chatInput.parse(await req.json());
+    const conversation = conversation_id
+      ? await openConversation(db, user.id, conversation_id)
       : await createConversation(db, user.id);
-    return new Response(chatStream(db, user.id, conversation, input.message), {
+    return new Response(chatStream({ db, userId: user.id, conversation, message, confirmationId: confirmation_id ?? null }), {
       headers: { "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-cache, no-transform" },
     });
   });

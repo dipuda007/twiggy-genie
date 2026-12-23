@@ -7,8 +7,9 @@ import type { LlmMessage, LlmSession, LlmTool, ToolCall } from "./llm";
 import { forModel } from "./model-view";
 import type { Decision } from "./policy";
 import { systemPrompt } from "./prompt";
+import type { Intent, Parsed } from "./reader/understand";
 import type { ToolName } from "./summaries";
-import type { Parsed } from "./understand";
+import type { Writer } from "./writer";
 
 export type PastMessage = { role: "user" | "assistant"; content: string };
 
@@ -16,24 +17,25 @@ const MAX_ROUNDS = 8;
 const HISTORY_MESSAGES = 8;
 const HISTORY_CHARS = 500;
 
-/** place_order is left out on purpose: the model cannot call what it is not offered. */
-const MODEL_TOOLS = [
-  "search_restaurants",
-  "get_menu",
-  "add_to_cart",
-  "update_cart_item",
-  "clear_cart",
-  "preview_order",
-  "track_order",
-  "cancel_order",
-  "get_profile",
-] as const satisfies ToolName[];
-type ModelTool = (typeof MODEL_TOOLS)[number];
+const LOOKING = ["search_restaurants", "get_menu", "track_order", "get_profile"] as const satisfies ToolName[];
+/**
+ * place_order and cancel_order are left out on purpose: the model cannot call what it is not
+ * offered. Code places an order after a yes, and cancels one after a plain instruction.
+ */
+const CHANGING = ["add_to_cart", "update_cart_item", "clear_cart", "preview_order"] as const satisfies ToolName[];
+type ModelTool = (typeof LOOKING)[number] | (typeof CHANGING)[number];
 
-async function offeredTools(client: Client): Promise<LlmTool[]> {
+/** A question must not change the cart, so on these turns the model can only look things up. */
+const QUESTIONS: Intent[] = ["browse", "ask_other"];
+
+function toolsFor(decision: Decision, { intent }: Parsed): ModelTool[] {
+  return decision.kind === "ask" || QUESTIONS.includes(intent) ? [...LOOKING] : [...LOOKING, ...CHANGING];
+}
+
+async function describeTools(client: Client, allowed: ModelTool[]): Promise<LlmTool[]> {
   const { tools } = await client.listTools();
   return tools
-    .filter((tool) => MODEL_TOOLS.some((name) => name === tool.name))
+    .filter((tool) => allowed.some((name) => name === tool.name))
     .map(({ name, description = "", inputSchema }) => {
       const { $schema: _unused, ...parameters } = inputSchema;
       return { type: "function", function: { name, description, parameters } };
@@ -49,29 +51,34 @@ type ModelTurn = {
   decision: Decision;
   message: string;
   history: PastMessage[];
-  say: (text: string) => void;
+  writer: Writer;
 };
 
 /** Runs until the model stops calling tools. Throws LlmUnavailable when no provider answers. */
-export async function runModel({ client, gate, llm, cart, parsed, decision, message, history, say }: ModelTurn): Promise<void> {
-  // On an "ask" turn the model gets no tools, so it cannot do anything except ask.
-  const tools = decision.kind === "ask" ? [] : await offeredTools(client);
+export async function runModel({ client, gate, llm, cart, parsed, decision, message, history, writer }: ModelTurn): Promise<void> {
+  const allowed = toolsFor(decision, parsed);
+  const tools = await describeTools(client, allowed);
   const messages: LlmMessage[] = [
-    { role: "system", content: systemPrompt(cart, gate.state.stated, decision) },
+    { role: "system", content: systemPrompt(cart, gate.state, decision) },
     ...history.slice(-HISTORY_MESSAGES).map((m) => ({ ...m, content: m.content.slice(0, HISTORY_CHARS) })),
     { role: "user", content: message },
   ];
 
   for (let round = 0; round < MAX_ROUNDS; round++) {
-    const lookedUp = gate.trace.some((step) => step.ok && (step.tool === "track_order" || step.tool === "cancel_order"));
-    const filter = new ClaimFilter(say, lookedUp);
+    let first = true;
+    // What a model says in a new round starts a new paragraph.
+    const say = (sentence: string) => {
+      if (first) writer.paragraph(sentence.trimStart());
+      else writer.say(sentence);
+      first = false;
+    };
+    const filter = new ClaimFilter(say, gate);
     const { content, toolCalls } = await llm.complete(messages, tools, (delta) => filter.push(delta));
     filter.end();
     if (toolCalls.length === 0) return;
-    if (content) say("\n\n");
     messages.push({ role: "assistant", content, tool_calls: toolCalls });
     for (const call of toolCalls) {
-      messages.push({ role: "tool", tool_call_id: call.id, content: await runToolCall(gate, call, parsed) });
+      messages.push({ role: "tool", tool_call_id: call.id, content: await runToolCall(gate, call, allowed) });
     }
   }
 }
@@ -80,18 +87,20 @@ function refusal(code: string, message: string): string {
   return JSON.stringify({ error: { code, message } });
 }
 
-async function runToolCall(gate: ToolGate, call: ToolCall, parsed: Parsed): Promise<string> {
-  const tool = MODEL_TOOLS.find((name) => name === call.function.name);
-  if (!tool) return refusal("NOT_ALLOWED", `There is no tool ${call.function.name}. Only the user can place an order.`);
-  // Cancelling cannot be undone, so the user has to have asked for it in this very message.
-  if (tool === "cancel_order" && parsed.intent !== "cancel_order") {
-    return refusal("NOT_ALLOWED", "The user did not ask to cancel an order. Ask them first.");
-  }
-  let args: Record<string, unknown>;
-  try {
-    args = JSON.parse(call.function.arguments || "{}") as Record<string, unknown>;
-  } catch {
-    return refusal("INVALID_INPUT", "The arguments are not valid JSON.");
-  }
+async function runToolCall(gate: ToolGate, call: ToolCall, allowed: ModelTool[]): Promise<string> {
+  const tool = allowed.find((name) => name === call.function.name);
+  if (!tool) return refusal("NOT_ALLOWED", `You cannot call ${call.function.name} now. Placing and cancelling orders is up to the user.`);
+  const args = readArguments(call.function.arguments);
+  if (!args) return refusal("INVALID_INPUT", "The arguments have to be one JSON object.");
   return forModel<ModelTool>(tool, await gate.call(tool, args));
+}
+
+/** Models send all kinds of JSON. Only an object can be passed on, and "null" stands for no arguments. */
+function readArguments(json: string): Record<string, unknown> | null {
+  try {
+    const value: unknown = JSON.parse(json || "{}") ?? {};
+    return typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : null;
+  } catch {
+    return null;
+  }
 }

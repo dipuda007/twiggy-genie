@@ -4,14 +4,15 @@
  * confirmation id. The model never sees that id and has no tool that could use it.
  */
 import type { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { addToCartInput, type CartView, type DishView, type OrderView, type PreviewOutput, searchInput } from "../mcp/schemas";
+import type { CartView, DishView, OrderView, PreviewOutput } from "../mcp/schemas";
+import { whyForbidden } from "./cart-rules";
+import { baseName } from "./dish-choice";
 import type { ChatEvent, PendingConfirmation, TraceStep } from "./events";
-import { type AgentState, tighten } from "./state";
-import { type ToolName, type ToolOutputs, rupees, summarise, summariseError } from "./summaries";
+import { type AgentState, NOTHING_STATED } from "./state";
+import { type ToolName, type ToolOutputs, summarise, summariseError } from "./summaries";
+import { type Args, type ToolError, refuseAdding, withStatedLimits } from "./tool-limits";
 
-type ToolError = { code: string; message: string; details?: Record<string, unknown> };
 export type ToolResult<T> = { ok: true; data: T } | { ok: false; error: ToolError };
-type Args = Record<string, unknown>;
 
 export class ToolGate {
   readonly trace: TraceStep[] = [];
@@ -19,8 +20,10 @@ export class ToolGate {
   /** The preview made in this turn, as long as it still matches the cart. */
   preview: PreviewOutput | null = null;
   cartChanges = 0;
-  /** Dishes seen in this turn, used to check price and time before adding one. */
   private readonly seen = new Map<string, DishView>();
+  private readonly added = new Set<string>();
+  /** Read in this turn, so its status and dishes may be talked about. */
+  private order: OrderView | null = null;
 
   constructor(
     private readonly client: Client,
@@ -29,12 +32,27 @@ export class ToolGate {
   ) {}
 
   async call<T extends Exclude<ToolName, "place_order">>(tool: T, args: Args = {}): Promise<ToolResult<ToolOutputs[T]>> {
-    const limited = this.withStatedLimits(tool, args);
-    const refusal = this.refuse(tool, limited);
+    const { stated } = this.state;
+    const limited = withStatedLimits(tool, args, stated);
+    const refusal = tool === "add_to_cart" ? refuseAdding(limited, { stated, cart: this.cart, seen: this.seen, added: this.added }) : null;
     if (refusal) return this.recordRefusal(tool, limited, refusal);
     const result = await this.run(tool, limited);
-    if (result.ok) this.remember(tool, result.data);
-    else if (tool === "preview_order") this.state.pending = null;
+    if (!result.ok) {
+      if (tool === "preview_order") this.state.pending = null;
+      return result;
+    }
+    if (tool === "add_to_cart") this.added.add(String(args.dish_id));
+    if (tool === "update_cart_item") this.added.delete(String(args.dish_id));
+    this.remember(tool, result.data);
+    return result;
+  }
+
+  /** The same search without the price and time limits, to tell "too expensive" from "does not exist". Adds nothing. */
+  async searchWithoutLimits(args: Args): Promise<ToolResult<ToolOutputs["search_restaurants"]>> {
+    const { diet, allergens } = this.state.stated;
+    const limited = withStatedLimits("search_restaurants", args, { ...NOTHING_STATED, diet, allergens });
+    const result = await this.run("search_restaurants", limited);
+    if (result.ok) this.remember("search_restaurants", result.data);
     return result;
   }
 
@@ -43,77 +61,28 @@ export class ToolGate {
    * from an earlier turn. A large or over-budget order comes back with a new id for a second yes.
    */
   async placePendingOrder(): Promise<ToolResult<OrderView>> {
-    const pending = this.state.pending;
+    const { pending } = this.state;
     if (!pending) return { ok: false, error: { code: "CONFIRMATION_INVALID", message: "There is no order waiting for a yes." } };
     this.state.pending = null;
     const result = await this.run("place_order", { confirmation_id: pending.confirmation_id });
     if (result.ok) {
       this.emit({ type: "order", order: result.data });
     } else if (result.error.code === "SECOND_CONFIRMATION_REQUIRED") {
-      const { confirmation_id, expires_at, reasons } = result.error.details as Omit<PendingConfirmation, "total" | "step">;
-      this.state.pending = { confirmation_id, expires_at, reasons, total: pending.total, step: 2 };
+      const next = result.error.details as Pick<PendingConfirmation, "confirmation_id" | "expires_at" | "total" | "reasons">;
+      this.state.pending = { ...pending, ...next, step: 2 };
     }
     return result;
   }
 
-  /** Arguments that do not fit the schema go on unchanged: the server refuses them and says why. */
-  private withStatedLimits(tool: ToolName, rawArgs: Args): Args {
-    const { stated } = this.state;
-    const args = withoutEmpty(rawArgs);
-    if (tool === "search_restaurants") {
-      const { data: given } = searchInput.safeParse(args);
-      if (!given) return args;
-      const limits = tighten(stated, {
-        diet: given.diet ?? null,
-        allergens: given.exclude_allergens ?? [],
-        maxTotal: given.max_price ?? null,
-        maxEta: given.max_eta_minutes ?? null,
-      });
-      return withoutEmpty({
-        ...args,
-        diet: limits.diet,
-        exclude_allergens: limits.allergens,
-        max_price: limits.maxTotal,
-        max_eta_minutes: limits.maxEta,
-      });
-    }
-    if (tool === "add_to_cart") {
-      const { data: given } = addToCartInput.safeParse(args);
-      if (!given) return args;
-      const limits = tighten(stated, {
-        diet: given.diet ?? null,
-        allergens: given.exclude_allergens ?? [],
-        maxTotal: given.max_total ?? null,
-        maxEta: null,
-      });
-      return withoutEmpty({
-        ...args,
-        diet: limits.diet,
-        exclude_allergens: limits.allergens,
-        max_total: limits.maxTotal,
-      });
-    }
-    return args;
+  get orderLookedUp(): boolean {
+    return this.order !== null;
   }
 
-  /** The server checks diet and allergens. Whether a dish fits the stated price and time is checked here. */
-  private refuse(tool: ToolName, args: Args): ToolError | null {
-    const { maxTotal, maxEta } = this.state.stated;
-    if (tool !== "add_to_cart" || (maxTotal === null && maxEta === null)) return null;
-    const dish = this.seen.get(String(args.dish_id));
-    if (!dish) return { code: "LOOK_UP_FIRST", message: "Not added. Find this dish with search_restaurants or get_menu first." };
-    if (maxEta !== null && dish.eta_minutes > maxEta) {
-      return { code: "TOO_SLOW", message: `Not added. ${dish.name} takes ${dish.eta_minutes} minutes and the limit is ${maxEta}.` };
-    }
-    const already = args.replace_cart ? 0 : (this.cart?.total ?? 0);
-    const total = already + dish.price * Number(args.quantity ?? 1);
-    if (maxTotal !== null && total > maxTotal) {
-      return {
-        code: "OVER_STATED_LIMIT",
-        message: `Not added. The total would be ${rupees(total)} and the limit is ${rupees(maxTotal)}.`,
-      };
-    }
-    return null;
+  /** What a model may talk about: dishes a tool returned as orderable in this turn, the cart, and an order just read. */
+  isOnOffer(name: string): boolean {
+    const orderable = [...this.seen.values()].filter((dish) => dish.orderable);
+    const known = [...orderable, ...(this.cart?.items ?? []), ...(this.order?.items ?? [])];
+    return known.some((dish) => baseName(dish.name).toLowerCase() === name);
   }
 
   private recordRefusal(tool: ToolName, args: Args, error: ToolError): { ok: false; error: ToolError } {
@@ -143,7 +112,7 @@ export class ToolGate {
   private remember<T extends ToolName>(tool: T, data: ToolOutputs[T]): void {
     const got = { [tool]: data } as Partial<ToolOutputs>;
     const dishes = got.search_restaurants?.restaurants.flatMap((r) => r.matching_dishes) ?? got.get_menu?.dishes ?? [];
-    for (const dish of dishes) this.seen.set(dish.dish_id, dish);
+    for (const dish of dishes) this.look(dish);
 
     if (got.view_cart) this.cart = got.view_cart;
     const changed = got.add_to_cart ?? got.update_cart_item ?? got.clear_cart;
@@ -157,7 +126,20 @@ export class ToolGate {
     }
     if (got.preview_order) this.rememberPreview(got.preview_order);
     const order = got.track_order ?? got.cancel_order;
-    if (order) this.emit({ type: "order", order });
+    if (order) {
+      this.order = order;
+      this.emit({ type: "order", order });
+    }
+  }
+
+  /** A menu is read with the rules the server knows. One stated just now may not have reached it yet. */
+  private look(dish: DishView): void {
+    const reason = whyForbidden(dish, this.state.stated);
+    if (reason && dish.orderable) {
+      dish.orderable = false;
+      dish.blocked_reasons.push(reason);
+    }
+    this.seen.set(dish.dish_id, dish);
   }
 
   private rememberPreview(preview: PreviewOutput): void {
@@ -167,18 +149,13 @@ export class ToolGate {
       confirmation_id: preview.confirmation_id,
       expires_at: preview.expires_at,
       total: preview.total,
+      cart: preview.cart,
+      delivery_address: preview.delivery_address,
       step: 1,
       reasons: preview.second_confirmation_reasons,
     };
     this.emit({ type: "preview", preview, pending: this.state.pending });
   }
-}
-
-/** Drops nulls and empty lists, which models like to send and the server does not accept. */
-function withoutEmpty(args: Args): Args {
-  return Object.fromEntries(
-    Object.entries(args).filter(([, value]) => value !== null && value !== "" && !(Array.isArray(value) && value.length === 0)),
-  );
 }
 
 /** The trace is shown in the browser, so it does not carry the id that places an order. */

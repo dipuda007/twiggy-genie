@@ -5,15 +5,19 @@ import { conversations, messages } from "../db/schema";
 import { DomainError } from "../errors";
 import { newId } from "../ids";
 import type { ChatMessage, TraceStep } from "./events";
-import { type AgentState, newState } from "./state";
+import { type AgentState, STATE_VERSION, newState } from "./state";
 
 export type Conversation = { id: string; state: AgentState };
 
 const MESSAGES_SHOWN = 100;
 
+/** A new row holds {}. A row saved by older code keeps only what is about safety: the stated diet and allergens. */
 function toConversation(row: typeof conversations.$inferSelect): Conversation {
-  // A new row holds {}. The defaults also cover rows saved before a field existed.
-  return { id: row.id, state: { ...newState(), ...row.state } };
+  const saved = row.state as Partial<AgentState>;
+  if (saved.version === STATE_VERSION) return { id: row.id, state: saved as AgentState };
+  const { diet = null, allergens = [] } = saved.stated ?? {};
+  const fresh = newState();
+  return { id: row.id, state: { ...fresh, stated: { ...fresh.stated, diet, allergens } } };
 }
 
 export async function latestConversation(db: Db, userId: string): Promise<Conversation | null> {
@@ -57,13 +61,14 @@ function toMessage(row: typeof messages.$inferSelect): ChatMessage {
     role: row.role,
     content: row.content,
     trace: row.trace as TraceStep[],
+    engine: row.engine,
     created_at: row.createdAt.toISOString(),
   };
 }
 
 export async function saveMessage(
   db: Db,
-  message: { id: string; conversationId: string; role: "user" | "assistant"; content: string; trace: TraceStep[] },
+  message: Omit<ChatMessage, "created_at"> & { conversationId: string },
 ): Promise<ChatMessage> {
   const [row] = await db.insert(messages).values(message).returning();
   return toMessage(row!);

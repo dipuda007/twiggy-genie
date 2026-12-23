@@ -1,175 +1,148 @@
 /**
- * One chat turn: read the message, decide what is allowed, act, and show a preview. It knows
+ * One chat turn: read the message, decide what is allowed, act, and show a bill. It knows
  * nothing about HTTP, cookies or the database, so the evals run exactly the code the app runs.
  */
 import type { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import type { CartView } from "../mcp/schemas";
+import { answerByCode } from "./by-code";
+import { acceptQuestion, confirmOrder, decline, showNewBill } from "./by-code/yes-no";
 import { removeForbidden } from "./cart-rules";
+import { readMessage, settle } from "./context";
 import type { ChatEvent, TraceStep } from "./events";
 import { ToolGate } from "./gate";
 import { LlmSession, LlmUnavailable, type Usage } from "./llm";
 import { type PastMessage, runModel } from "./model-engine";
-import { pickOffered } from "./pick-offered";
-import { runRules } from "./planner";
-import { completeRequest, decideTurn } from "./policy";
+import { notesFor } from "./notes";
+import { type Decision, decideTurn } from "./policy";
 import type { Provider } from "./providers";
-import {
-  type Reply,
-  cannotCheckNote,
-  keptLimitNote,
-  orderPlacedText,
-  previewText,
-  questionFor,
-  reply,
-  secondYesText,
-} from "./replies";
-import { forUser } from "./summaries";
-import { type AgentState, forgetOrderLimits, tighten } from "./state";
-import { type Parsed, understand } from "./understand";
+import type { Parsed } from "./reader/understand";
+import { type Reply, UNREADABLE, billText, questionFor, reply } from "./replies";
+import { runRules } from "./rules";
+import { type AgentState, dislikedAfter, tighten } from "./state";
+import { reasonOnly } from "./summaries";
+import { Writer } from "./writer";
 
 type TurnInput = {
   client: Client;
   message: string;
+  /** The bill on the user's screen. A yes only places an order when it is the one that is waiting. */
+  confirmationId: string | null;
   state: AgentState;
   history: PastMessage[];
   /** Empty means the rules engine. */
   providers: Provider[];
   emit: (event: ChatEvent) => void;
-  /** Called once, as soon as it is known who answers this turn. */
-  onEngine: (engine: string) => void;
 };
 
 export type TurnResult = {
   text: string;
   trace: TraceStep[];
   state: AgentState;
+  /** Who wrote this reply: a model name or "rules". */
   engine: string;
   usage: Usage;
   quickReplies: string[];
 };
 
 const TURN_BUDGET_MS = 45_000;
-const STALE_CONFIRMATION = ["CART_CHANGED", "CONFIRMATION_EXPIRED", "CONFIRMATION_INVALID", "CONFIRMATION_USED"];
 
 export async function runTurn(input: TurnInput): Promise<TurnResult> {
+  const { confirmationId, client, message, history } = input;
   const state = structuredClone(input.state);
-  const gate = new ToolGate(input.client, state, input.emit);
+  const gate = new ToolGate(client, state, input.emit);
   const llm = new LlmSession([...input.providers], Date.now() + TURN_BUDGET_MS);
-  const engine = new EngineLabel(input.onEngine);
+  const writer = new Writer(input.emit);
 
-  let text = "";
-  const say = (part: string) => {
-    if (!part) return;
-    text += part;
-    input.emit({ type: "text", delta: part });
-  };
-  const sayParagraph = (part: string) => say(text && part ? `\n\n${part}` : part);
-
-  const message = understand(pickOffered(input.message, state.offered));
-  state.stated = tighten(state.stated, message.stated);
+  const read = readMessage(message, state);
+  state.stated = tighten(state.stated, read.stated);
+  state.disliked = dislikedAfter(state.disliked, read.request);
   const viewed = await gate.call("view_cart");
   if (!viewed.ok) throw new Error(viewed.error.message);
-  const removedNote = await removeForbidden(gate);
+  const removed = await removeForbidden(gate);
   const cart = gate.cart ?? viewed.data;
-  const changesBefore = gate.cartChanges;
-  const parsed = completeRequest(state.open, message, cart);
-  const decision = decideTurn(parsed, state, cart);
+  const parsed = settle(read, state, cart);
+  const decision = decideTurn({ parsed, state, cart, confirmationId, hasModel: llm.model !== null });
 
-  let quickReplies: string[] = [];
-  const finish = (answer: Reply) => {
-    sayParagraph(answer.text);
-    quickReplies = answer.quickReplies;
-  };
+  writer.paragraph(removed ?? "");
+  writer.paragraph(notesFor(parsed, state.stated, viewed.data));
+  const { question } = state;
+  state.question = null;
+  // A yes only counts as the direct answer to a bill, so a message that asks for something else withdraws it.
+  if (decision.kind === "act" || decision.kind === "ask") state.pending = null;
 
-  if (decision.kind === "confirm" || decision.kind === "decline") {
-    engine.set(llm.model ?? "rules");
-    finish(decision.kind === "confirm" ? await confirmOrder(gate, cart) : declineOrder(gate, cart));
-  } else {
-    // A yes only counts as the direct answer to a preview, so any other message withdraws it.
-    state.pending = null;
-    const answeredByModel = await tryModel();
-    if (!answeredByModel) {
-      engine.set("rules");
-      finish(
-        decision.kind === "ask"
-          ? questionFor(decision.reason, parsed, cart, state.stated)
-          : await runRules(gate, gate.cart ?? cart, parsed, !input.state.asked),
-      );
+  let engine = "rules";
+  let answer = await answerWithoutEngine();
+  if (!answer) {
+    const changesBefore = gate.cartChanges;
+    const model = llm.model ? await tryModel(changesBefore) : null;
+    engine = model ?? "rules";
+    if (!model && decision.kind === "ask") answer = questionFor(decision.reason, parsed, cart);
+    else if (!model) answer = await runRules(gate, gate.cart ?? cart, parsed, !input.state.asked);
+  }
+  writer.paragraph(answer?.text ?? "");
+  await showBill(gate, writer, decision, parsed);
+
+  state.asked = !state.pending && writer.text.includes("?");
+  state.open = state.asked ? parsed : null;
+  const quickReplies = state.pending ? billReplies(gate.cart) : (answer?.quickReplies ?? []);
+  state.options = state.asked ? (answer?.options ?? quickReplies.map((label) => ({ label, price: null, eta: null }))) : [];
+  return { text: writer.text, trace: gate.trace, state, engine, usage: llm.usage, quickReplies };
+
+  /** Null when an engine has to act. */
+  async function answerWithoutEngine(): Promise<Reply | null> {
+    switch (decision.kind) {
+      case "confirm":
+        return confirmOrder(gate, cart);
+      case "new_bill":
+        return showNewBill(gate, input.state.pending !== null || confirmationId !== null);
+      case "accept":
+        return question && acceptQuestion(gate, question);
+      case "decline":
+        return decline(gate, question, cart);
+      case "repeat_bill":
+        return state.pending && reply(`Nothing is ordered yet. This is the bill that is waiting:\n\n${billText(state.pending)}`);
+      case "unreadable":
+        return reply(UNREADABLE);
+      case "by_code":
+        return answerByCode(gate, cart, parsed);
+      default:
+        return null;
     }
-    sayParagraph(removedNote ?? "");
-    sayParagraph(cannotCheckNote(parsed.request.avoid) ?? "");
-    sayParagraph(keptLimitNote(state.stated, message.stated) ?? "");
-    if (decision.kind === "act") await showPreview(gate, parsed, sayParagraph);
   }
 
-  if (state.pending) quickReplies = gate.cart?.item_count === 1 ? ["Yes", "Make it two", "No"] : ["Yes", "No"];
-  state.asked = !state.pending && text.includes("?");
-  state.offered = state.asked ? quickReplies : [];
-  state.open = decision.kind === "ask" ? parsed : null;
-  return { text, trace: gate.trace, state, engine: engine.label, usage: llm.usage, quickReplies };
-
-  /** False when there is no model, or it failed before changing anything, so the rules can take over. */
-  async function tryModel(): Promise<boolean> {
-    if (!llm.model) return false;
-    const sayAndLabel = (part: string) => {
-      engine.set(llm.model ?? "rules");
-      say(part);
-    };
+  /** The model that answered, or null when none did, or none finished before the cart was changed. */
+  async function tryModel(changesBefore: number): Promise<string | null> {
+    const textBefore = writer.text;
     try {
-      const { client, message: raw, history } = input;
-      await runModel({ client, gate, llm, cart, parsed, decision, message: raw, history, say: sayAndLabel });
-      engine.set(llm.model);
-      return text !== "" || gate.cartChanges > changesBefore || gate.preview !== null;
+      await runModel({ gate, client, llm, cart, parsed, decision, message, history, writer });
+      const answered = writer.text !== textBefore || gate.cartChanges > changesBefore || gate.preview !== null;
+      return answered ? llm.answeredBy : null;
     } catch (error) {
       if (!(error instanceof LlmUnavailable)) throw error;
-      if (text) sayParagraph("My language model stopped answering, so I am finishing this with my built-in rules.");
-      return gate.cartChanges > changesBefore;
+      if (gate.cartChanges > changesBefore) return llm.answeredBy;
+      if (writer.text !== textBefore) writer.paragraph("My language model stopped answering, so I am finishing this with my built-in rules.");
+      return null;
     }
   }
 }
 
-/** Reports the engine once, at the moment it is certain. */
-class EngineLabel {
-  label = "";
-  constructor(private readonly report: (engine: string) => void) {}
-
-  set(label: string): void {
-    if (this.label) return;
-    this.label = label;
-    this.report(label);
-  }
-}
-
-/** Runs after the policy saw a plain yes to a preview from an earlier turn. No model is involved. */
-async function confirmOrder(gate: ToolGate, cart: CartView): Promise<Reply> {
-  const placed = await gate.placePendingOrder();
-  if (placed.ok) {
-    gate.state.stated = forgetOrderLimits(gate.state.stated);
-    return reply(orderPlacedText(placed.data), ["Track my order", "Cancel my order"]);
-  }
-  if (gate.state.pending) return reply(secondYesText(gate.state.pending, cart));
-  if (!STALE_CONFIRMATION.includes(placed.error.code) || cart.items.length === 0) {
-    return reply(`I did not place the order. ${forUser(placed.error.message)}`);
-  }
-  const preview = await gate.call("preview_order");
-  if (!preview.ok) return reply(`I did not place the order. ${forUser(preview.error.message)}`);
-  return reply(`Not ordered yet, because the last bill is no longer valid. Here is the current one.\n\n${previewText(preview.data)}`);
-}
-
-function declineOrder(gate: ToolGate, cart: CartView): Reply {
-  gate.state.pending = null;
-  if (cart.items.length === 0) return reply("Okay. Tell me whenever you want something to eat.");
-  return reply("Okay, nothing was ordered. Your cart is still there. What should I change?", ["Start over", "Show my cart"]);
+function billReplies(cart: CartView | null): string[] {
+  return cart?.item_count === 1 ? ["Yes", "Make it two", "No"] : ["Yes", "No"];
 }
 
 /** Every turn that touched the cart ends with the bill, whether or not the model remembered to preview. */
-async function showPreview(gate: ToolGate, parsed: Parsed, say: (text: string) => void): Promise<void> {
-  const wantsToSee = parsed.intent === "show_cart" || parsed.reply === "yes";
+async function showBill(gate: ToolGate, writer: Writer, { kind }: Decision, parsed: Parsed): Promise<void> {
   const hasItems = (gate.cart?.items.length ?? 0) > 0;
-  if (!hasItems || !(gate.cartChanges > 0 || gate.preview || wantsToSee)) return;
+  if (!hasItems || (kind !== "act" && kind !== "by_code" && kind !== "accept")) return;
+  const wantsToSee = kind === "by_code" && parsed.intent === "show_cart";
+  if (gate.cartChanges === 0 && !gate.preview && !wantsToSee) {
+    // A question was answered while a bill is open. The bill did not change, so it still counts.
+    if (gate.state.pending) writer.paragraph("Your bill has not changed. Reply yes to order.");
+    return;
+  }
   if (!gate.preview) {
     const result = await gate.call("preview_order");
-    if (!result.ok) return say(`This cannot be ordered yet. ${forUser(result.error.message)}`);
+    if (!result.ok) return writer.paragraph(`This cannot be ordered yet. ${reasonOnly(result.error.message)}`);
   }
-  if (gate.preview) say(previewText(gate.preview));
+  if (gate.state.pending) writer.paragraph(billText(gate.state.pending));
 }
