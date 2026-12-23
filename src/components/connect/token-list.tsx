@@ -2,7 +2,7 @@ import { shortDate } from "@/lib/client/format";
 import type { AccessToken } from "@/lib/client/types";
 
 export function TokenList({ tokens, onRevoke }: { tokens: AccessToken[]; onRevoke: (id: string) => void }) {
-  if (tokens.length === 0) return <p className="text-ink-soft">You have no tokens yet.</p>;
+  if (tokens.length === 0) return <p className="text-ink-soft">Nothing is connected yet.</p>;
   return (
     <ul className="border-t-2 border-ink">
       {tokens.map((token) => (
@@ -10,7 +10,7 @@ export function TokenList({ tokens, onRevoke }: { tokens: AccessToken[]; onRevok
           <span className="min-w-0 flex-1">
             <span className="block font-semibold wrap-anywhere">{token.label}</span>
             <span className="text-sm text-ink-soft">
-              Made {shortDate(token.created_at)}, expires {shortDate(token.expires_at)}
+              {token.is_app ? "App connected" : "Token made"} {shortDate(token.created_at)}, expires {shortDate(token.expires_at)}
             </span>
           </span>
           <button

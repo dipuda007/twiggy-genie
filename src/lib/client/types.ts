@@ -26,7 +26,7 @@ export type ChatHistory = {
   engine: string;
 };
 
-export type AccessToken = { id: string; label: string; created_at: string; expires_at: string };
+export type AccessToken = { id: string; label: string; is_app: boolean; created_at: string; expires_at: string };
 
 /** Returned once, when the token is created. The server keeps only a hash. */
 export type NewAccessToken = { id: string; label: string; token: string; expires_at: string };

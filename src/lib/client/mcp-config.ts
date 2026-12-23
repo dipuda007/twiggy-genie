@@ -2,33 +2,43 @@ const SERVER_NAME = "twiggy-genie";
 
 type Guide = { client: string; steps: string[]; code: string };
 
-/** Setup text for the three clients people use most, ready to paste. */
-export function mcpGuides(url: string, token: string): Guide[] {
-  const json = (server: object) => JSON.stringify({ mcpServers: { [SERVER_NAME]: server } }, null, 2);
-  const merge = `If the file already has mcpServers, add only the ${SERVER_NAME} part to it.`;
+const json = (server: object) => JSON.stringify({ mcpServers: { [SERVER_NAME]: server } }, null, 2);
+
+/** Clients that sign the user in themselves. They only need the address. */
+export function signInGuides(url: string): Guide[] {
   return [
     {
-      client: "Claude Desktop",
+      client: "Claude (web, desktop and phone)",
       steps: [
-        "Install Node.js 18 or newer. The setup runs mcp-remote through npx.",
-        "Open Settings, then Developer, then Edit Config. This opens the file claude_desktop_config.json.",
-        `Paste the text below and save. ${merge}`,
-        "Quit Claude Desktop completely and open it again.",
+        "In Claude, open Customize, then Connectors. Select Add, then Add custom connector.",
+        "Paste the address below and finish the dialog.",
+        "Press Connect. Claude opens this site, where you allow it.",
       ],
-      code: json({
-        command: "npx",
-        // Some systems split arguments at spaces, so the header value comes from an environment variable.
-        args: ["-y", "mcp-remote", url, "--header", "Authorization:${AUTH_HEADER}"],
-        env: { AUTH_HEADER: `Bearer ${token}` },
-      }),
+      code: url,
+    },
+    {
+      client: "Claude Code",
+      steps: [`Run this in a terminal. Then start claude, type /mcp and choose ${SERVER_NAME} to sign in.`],
+      code: `claude mcp add --transport http ${SERVER_NAME} ${url}`,
     },
     {
       client: "Cursor",
       steps: [
         "Open .cursor/mcp.json in your project folder, or ~/.cursor/mcp.json in your home folder for all projects.",
-        `Paste the text below and save. ${merge}`,
-        "Restart Cursor. The server is listed in the sidebar under Customize, MCPs.",
+        `Paste the text below and save. If the file already has mcpServers, add only the ${SERVER_NAME} part to it.`,
+        "Open the MCP settings in Cursor and sign in where it asks you to.",
       ],
+      code: json({ url }),
+    },
+  ];
+}
+
+/** For scripts, and for clients that cannot open a sign-in page. */
+export function tokenGuides(url: string, token: string): Guide[] {
+  return [
+    {
+      client: "A client with a settings file",
+      steps: ["Send the token in the Authorization header. Many clients, Cursor among them, read this form."],
       code: json({ url, headers: { Authorization: `Bearer ${token}` } }),
     },
     {

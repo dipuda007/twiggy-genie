@@ -2,7 +2,7 @@
 
 import { type FormEvent, useEffect, useState } from "react";
 import { api, errorText } from "@/lib/client/api";
-import { mcpGuides } from "@/lib/client/mcp-config";
+import { signInGuides, tokenGuides } from "@/lib/client/mcp-config";
 import type { AccessToken, NewAccessToken } from "@/lib/client/types";
 import { useBrowserValue } from "@/lib/client/use-browser-value";
 import { Button } from "../ui/button";
@@ -10,6 +10,7 @@ import { ErrorBox } from "../ui/error-box";
 import { TextField } from "../ui/field";
 import { Section } from "../ui/section";
 import { CopyBlock } from "./copy-block";
+import { GuideList } from "./guide-list";
 import { TokenList } from "./token-list";
 
 export function ConnectPanel() {
@@ -50,11 +51,23 @@ export function ConnectPanel() {
 
   return (
     <>
-      <Section title="Access tokens">
+      <Section title="Sign in from the assistant">
         <p className="max-w-prose">
-          A token lets a client order food as you. Make one for each client, and revoke it when you stop using that client.
+          These clients only need the address. They open a page on this site where you allow them to order as you.
         </p>
+        <GuideList guides={signInGuides(url)} />
+      </Section>
+
+      <Section title="Connected apps and tokens">
+        <p className="max-w-prose">Everything here can order food as you. Revoke what you no longer use. It stops working at once.</p>
         {error && <ErrorBox>{error}</ErrorBox>}
+        <TokenList tokens={tokens} onRevoke={revoke} />
+      </Section>
+
+      <Section title="Use a token instead">
+        <p className="max-w-prose">
+          For scripts, and for clients that cannot open a sign-in page. Make one token for each client.
+        </p>
         <form onSubmit={create} className="flex flex-wrap items-end gap-3">
           <div className="min-w-56 flex-1">
             <TextField label="Name for the new token" name="label" required maxLength={60} placeholder="Claude on my laptop" />
@@ -67,25 +80,8 @@ export function ConnectPanel() {
             <CopyBlock label="access token" text={created.token} />
           </div>
         )}
-        <TokenList tokens={tokens} onRevoke={revoke} />
-      </Section>
-
-      <Section title="Set up a client">
-        <p className="max-w-prose">
-          {created ? "Your new token is already filled in below." : "Replace YOUR_TOKEN with a token from above."} The server
-          address is <code className="font-semibold wrap-anywhere">{url}</code>
-        </p>
-        {mcpGuides(url, created?.token ?? "YOUR_TOKEN").map(({ client, steps, code }) => (
-          <div key={client}>
-            <h3 className="text-lg font-semibold">{client}</h3>
-            <ol className="mt-1 mb-3 list-decimal space-y-1 pl-5">
-              {steps.map((step) => (
-                <li key={step}>{step}</li>
-              ))}
-            </ol>
-            <CopyBlock label={`${client} setup`} text={code} />
-          </div>
-        ))}
+        <p className="max-w-prose">{created ? "Your new token is already filled in below." : "Replace YOUR_TOKEN with your token."}</p>
+        <GuideList guides={tokenGuides(url, created?.token ?? "YOUR_TOKEN")} />
       </Section>
     </>
   );
