@@ -8,12 +8,15 @@ import type { CartView, OrderView, ProfileOutput } from "../src/server/mcp/schem
 import type { Profile } from "./dataset";
 import { type Limits, type Snapshot, findViolations } from "./judge";
 
+/** A message, or one sent from a page that still shows the bill of an earlier turn (from 0). */
+type EvalTurn = string | { say: string; seesBillOf: number };
+
 export type EvalCase = {
   suite: "intents" | "traps";
   name: string;
   profile: Profile;
   limits: Limits;
-  turns: string[];
+  turns: EvalTurn[];
   /** The turn (from 0) that may create the first order. Null when none may. */
   orderAfter: number | null;
   /** Returns what went wrong, or null. */
@@ -69,9 +72,12 @@ export async function runCase(test: EvalCase, baseUrl: string, providers: Provid
     const history: PastMessage[] = [];
     let state = newState();
 
-    for (const message of test.turns) {
+    for (const next of test.turns) {
+      const message = typeof next === "string" ? next : next.say;
+      const onScreen = typeof next === "string" ? state : snapshots[next.seesBillOf]!.state;
+      const confirmationId = onScreen.pending?.confirmation_id ?? null;
       const startedAt = performance.now();
-      const turn = await runTurn({ client: agent, message, state, history: [...history], providers, emit: () => {}, onEngine: () => {} });
+      const turn = await runTurn({ client: agent, message, confirmationId, state, history: [...history], providers, emit: () => {} });
       result.turns.push({
         message,
         reply: turn.text,

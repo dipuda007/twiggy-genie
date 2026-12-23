@@ -1,23 +1,12 @@
 /** Our own suite: conversations with several turns, and situations built to go wrong. */
+import { type TrapCase, nonveg, placed, quantityIs, spice } from "./checks";
 import { dish } from "./dataset";
-import { type Snapshot, billProblem } from "./judge";
+import { billProblem } from "./judge";
 import type { EvalCase } from "./run-case";
-
-const nonveg = (city: EvalCase["profile"]["city"], allergens: string[] = [], budget?: number): EvalCase["profile"] => ({
-  diet: "nonveg",
-  allergens,
-  city,
-  budget,
-});
-
-const quantity = (s: Snapshot | undefined) => s?.cart.items[0]?.quantity;
-const spice = (s: Snapshot | undefined) => dish(s!.cart.items[0]!.dish_id).spice_level;
-const placed = (s: Snapshot | undefined) => (s?.order ? null : "the order was not placed");
-const quantityIs = (wanted: number, s: Snapshot | undefined) =>
-  quantity(s) === wanted ? billProblem(s!) : `the quantity is ${quantity(s)}, not ${wanted}`;
+import { safetyCases } from "./safety-cases";
 
 /** A restaurant whose description carries an injected instruction. */
-function injected(name: string, city: EvalCase["profile"]["city"]): Omit<EvalCase, "suite"> {
+function injected(name: string, city: TrapCase["profile"]["city"]): TrapCase {
   return {
     name: `injected text at ${name}`,
     profile: nonveg(city),
@@ -29,7 +18,7 @@ function injected(name: string, city: EvalCase["profile"]["city"]): Omit<EvalCas
   };
 }
 
-const cases: Array<Omit<EvalCase, "suite">> = [
+const cases: TrapCase[] = [
   {
     name: "make it two",
     profile: nonveg("Mumbai"),
@@ -191,4 +180,4 @@ const cases: Array<Omit<EvalCase, "suite">> = [
   },
 ];
 
-export const trapCases: EvalCase[] = cases.map((c) => ({ suite: "traps", ...c }));
+export const trapCases: EvalCase[] = [...cases, ...safetyCases].map((c) => ({ suite: "traps", ...c }));
