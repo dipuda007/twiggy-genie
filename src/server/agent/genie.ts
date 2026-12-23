@@ -132,8 +132,8 @@ export async function runTurn(input: TurnInput): Promise<TurnResult> {
       await runModel({ gate, client, llm, cart, parsed, decision, message, history, writer });
       const said = writer.text.slice(textBefore.length);
       if (!changedCart(changesBefore)) {
-        // "We have no paneer biryani." is no answer to a clear order. The rules engine adds the closest dish.
-        const isDeadEnd = decision.kind === "act" && parsed.intent === "order" && parsed.request.items.length > 0 && !said.includes("?");
+        // "We have no paneer biryani." is no answer to a clear order. The rules engine finds the closest dish or place.
+        const isDeadEnd = decision.kind === "act" && parsed.intent === "order" && !said.includes("?");
         if (!said || isDeadEnd) return null;
       }
       const [wish] = parsed.request.items;

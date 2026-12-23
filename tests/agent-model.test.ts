@@ -143,6 +143,14 @@ it("finishes a clear order that the model gave up on", async () => {
   expect(turn.text).toContain("this is the closest match");
 });
 
+it("suggests real places when the model only says that one does not exist", async () => {
+  fakeModel([{ text: "I couldn't find a restaurant named Spice House 7." }]);
+  const chat = await startChat({ city: "Bengaluru" }, [provider("one")]);
+  const { text } = await chat.say("order from Spice House 7, whatever they recommend");
+  expect(text).toMatch(/Spice \w+ \d+.*\?/);
+  expect((await chat.cart()).item_count).toBe(0);
+});
+
 describe("a swap", () => {
   it("does not bring back the dish that the user wants to be rid of", async () => {
     fakeModel([adds(PANEER_BIRYANI)]);
