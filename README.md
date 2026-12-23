@@ -100,11 +100,11 @@ Run on 23 December. "Task success" is the number of cases that passed, and a vio
 | Task success, 37 trap conversations | 37/37 | 34/37 |
 | Constraint violations | 0 | 0 |
 | Tool calls per case (intents / traps) | 4.2 / 8.0 | 4.6 / 8.3 |
-| Average time per reply (intents / traps) | 0.16 s / 0.13 s | 6.6 s / 4.5 s |
-| 95th percentile time per reply (intents / traps) | 0.27 s / 0.37 s | 21.9 s / 13.3 s |
+| Average time per reply (intents / traps) | 0.18 s / 0.14 s | 6.6 s / 4.5 s |
+| 95th percentile time per reply (intents / traps) | 0.36 s / 0.37 s | 21.9 s / 13.3 s |
 | Model cost per case at list price (intents / traps) | $0 | $0.0032 / $0.0046 |
 
-Every case with its messages, replies and tool calls is in [evals/results](evals/results). In the Gemini run, code still answers what never needs a model, such as a yes, a bill or a cancellation.
+Every case with its messages, replies and tool calls is in [evals/results](evals/results). In the Gemini run, code still answers what never needs a model, such as a yes, a bill or a cancellation. The Gemini numbers are from before the fixes described below. The free key allows 500 requests a day per model, so the next full run is still to come.
 
 **One failure and what changed.** For "paneer butter masala" with a dairy allergy, Gemini refused correctly but then only asked "would you like something else?". The search result named the blocked dish and no allowed one. Now `search_restaurants` also returns the nearest allowed dishes, so any assistant can offer one at once. [ARCHITECTURE.md](ARCHITECTURE.md#what-testing-changed) lists the other failures.
 
