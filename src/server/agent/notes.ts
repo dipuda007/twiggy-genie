@@ -2,6 +2,7 @@
 import { combineRules } from "../domain/guards";
 import type { CartView } from "../mcp/schemas";
 import { UNLISTED_INGREDIENTS } from "./reader/vocabulary";
+import type { Beyond } from "./reader/beyond";
 import type { Parsed } from "./reader/understand";
 import type { Stated } from "./state";
 import { rupees } from "./summaries";
@@ -24,7 +25,10 @@ function newRuleNote({ stated }: Parsed, { applied_rules: known }: CartView): st
   const rulesNow = combineRules(known, stated);
   const allergens = rulesNow.allergens.filter((allergen) => !known.allergens.includes(allergen));
   const diet = rulesNow.diet === known.diet ? null : rulesNow.diet;
-  if (!diet && allergens.length === 0) return null;
+  return !diet && allergens.length === 0 ? null : describeNewRules(diet, allergens);
+}
+
+function describeNewRules(diet: Stated["diet"], allergens: string[]): string {
   const rules = [...(diet ? [`pick only ${diet} food`] : []), ...(allergens.length > 0 ? [`leave out ${describeAllergens(allergens, "and")}`] : [])];
   const undo = allergens.length > 0 ? `I am not allergic to ${describeAllergens(allergens, "or")}` : `I am not ${diet}`;
   return `In this chat I will ${rules.join(" and ")}. If that is wrong, say "${undo}".`;
@@ -51,6 +55,13 @@ function profileRuleNote({ denied, intent }: Parsed, { applied_rules: rules }: C
   return kept.length > 0 ? `Your profile says ${kept.join(" and ")}, and I follow it. You can change it on the profile page.` : null;
 }
 
+const BEYOND: Record<Beyond, string> = {
+  later: "I cannot plan an order for later, so this one comes as soon as the kitchen is ready.",
+  coupon: "I have no coupons or offers. You pay the price on the menu.",
+  elsewhere: "I deliver only to the address in your profile. You can change it on the profile page.",
+  alcohol: "No menu here has alcohol.",
+};
+
 /** `kept` holds the limits in force. `cart` is the one from before this message. */
 export function notesFor(parsed: Parsed, kept: Stated, cart: CartView): string {
   return [
@@ -58,7 +69,7 @@ export function notesFor(parsed: Parsed, kept: Stated, cart: CartView): string {
     profileRuleNote(parsed, cart),
     cannotCheckNote(parsed),
     keptLimitNote(parsed, kept),
-    parsed.clockTime ? "I cannot plan an order for later, so this one comes as soon as the kitchen is ready." : null,
+    ...parsed.beyond.map((wish) => BEYOND[wish]),
   ]
     .filter(Boolean)
     .join(" ");

@@ -36,8 +36,11 @@ const CHEAPEST = /\b(?:cheap|cheapest|affordable|inexpensive|sabse sast[aei]|low
 const CHEAPER = /\b(?:cheaper|less expensive|sast[aei])\b/;
 const FAST = /\b(?:fast|fastest|quick|quickly|quickest|asap|jaldi|soon)\b/;
 const TOP_RATED = /\b(?:top|best|highest|well) rated\b/;
-const PEOPLE = /\b(?:for (\d{1,2})\b(?! plate)(?: (?:people|persons?|of us|log))?|(\d{1,2}) (?:log|logon|people|persons?|of us)(?: ke liye)?)\b/;
+const PEOPLE = /\b(?:(?:we are|hum) (\d{1,2})\b(?: hain)?|for (\d{1,2})\b(?! plate)(?: (?:people|persons?|of us|log))?|(\d{1,2}) (?:log|logon|people|persons?|of us)(?: ke liye)?)\b/;
 const ADDITION = /\b(?:also|add|as well|along with|bhi|plus)\b|\btoo$/;
+
+/** "Chicken 65" is the name of a dish. */
+const MAX_AFTER_DISH = 20;
 
 type Wishes = Omit<FoodRequest, "avoid" | "addition" | "minRating">;
 
@@ -66,17 +69,22 @@ function readWishes(text: string): Wishes {
   const cheaper = take(CHEAPER) !== null;
   const fast = take(FAST) !== null;
   const people = take(PEOPLE);
+  const each = take(/\beach\b/) !== null;
   const milder = take(/\bmilder\b/) !== null;
   const mild = take(/\bmild\b/) !== null;
   const spicy = take(/\bspicy\b/) !== null;
   const cuisineWord = rest.split(" ").find((word) => cuisineCalled(word));
-  if (cuisineWord) take(new RegExp(`\\b${cuisineWord}\\b`));
+  const amount = cuisineWord ? take(new RegExp(`(?:\\b(\\d{1,2}) )?\\b${cuisineWord}\\b`))?.[1] : undefined;
   const { items, loose } = readItems(splitClauses(rest));
-  const dishes = items.filter(({ words }) => words.join(" ") !== "veg");
+  const quantity = people ? Number(people[1] ?? people[2] ?? people[3]) : (loose ?? (amount ? Number(amount) : null));
+  const dishes = items
+    .filter(({ words }) => words.join(" ") !== "veg")
+    // "We are 3, one pav bhaji each"
+    .map((item) => (each && people && quantity ? { ...item, quantity: (item.quantity ?? 1) * quantity } : item));
 
   return {
     items: dishes,
-    quantity: people ? Number(people[1] ?? people[2]) : loose,
+    quantity,
     cuisine: cuisineWord ? cuisineCalled(cuisineWord) : null,
     restaurant: place && !NO_NAME.test(place) ? place : null,
     spice: mild || milder ? "mild" : spicy ? "spicy" : null,
@@ -87,7 +95,8 @@ function readWishes(text: string): Wishes {
 }
 
 /**
- * A number is an amount only directly before a dish ("2 masala dosa") or a unit ("3 plates").
+ * A number is an amount before a dish ("2 masala dosa"), before a unit ("3 plates") or, when it is
+ * small, right after a dish ("vada pav 2").
  * Any other number, as in "chicken 65", is ignored. `loose` is an amount in a clause of its own: "gulab jamun, 2 plates".
  */
 function readItems(clauses: Clause[]): { items: RequestedItem[]; loose: number | null } {
@@ -108,7 +117,9 @@ function readItems(clauses: Clause[]): { items: RequestedItem[]; loose: number |
       if (isFood(next)) {
         closeItem();
         quantity = Number(word);
-      } else if (words[i + 1] === "plate" && dish.length > 0) quantity ??= Number(word);
+      } else if (dish.length > 0 && (words[i + 1] === "plate" || (i === words.length - 1 && Number(word) <= MAX_AFTER_DISH))) {
+        quantity ??= Number(word);
+      }
     });
     if (!words.some(isFood)) loose = exactAmount(words.join(" ")) ?? loose;
     closeItem();

@@ -9,7 +9,7 @@ import { namesFood } from "./reader/food-request";
 import type { Intent, Parsed } from "./reader/understand";
 import type { AgentState } from "./state";
 
-export type AskReason = "nothing_specific" | "empty_cart" | "which_item" | "not_in_cart" | "which_allergen";
+export type AskReason = "nothing_specific" | "empty_cart" | "which_item" | "not_in_cart" | "which_allergen" | "wish_or_avoid";
 
 export type Decision =
   /** Place the order of the bill the user has just seen. */
@@ -31,6 +31,9 @@ const BY_CODE: Intent[] = [
   "show_cart", "clear_cart", "track_order", "ask_dish", "ask_cancelling", "cancel_order", "keep_order", "change_address", "drop_rules",
 ];
 
+/** What may still be done while it is unclear what the user is allergic to: nothing that leads to an order. */
+const NO_FOOD: Intent[] = ["clear_cart", "track_order", "ask_dish", "ask_cancelling", "cancel_order", "keep_order", "change_address"];
+
 type Turn = {
   parsed: Parsed;
   /** What was saved after the previous turn, so a bill found here was shown in an earlier message. */
@@ -47,23 +50,28 @@ export function decideTurn({ parsed, state, cart, confirmationId, hasModel }: Tu
     // Two open tabs can show two bills. A yes only counts for the one on the screen it came from.
     if (pending && pending.confirmation_id === confirmationId) return { kind: "confirm" };
     if (!pending && question && !confirmationId) return { kind: "accept" };
+    if (parsed.allergyDoubt) return { kind: "ask", reason: "which_allergen" };
     return cart.items.length > 0 ? { kind: "new_bill" } : { kind: "ask", reason: "nothing_specific" };
   }
   if (parsed.intent === "cancel_order" && question?.kind === "cancel_order") return { kind: "accept" };
   // "Cancel it" with nothing open means the order that was placed.
   const meansPlacedOrder = parsed.intent === "cancel_order" && !pending && !question;
   if (parsed.reply === "no" && !meansPlacedOrder) return { kind: "decline" };
-  if (parsed.unread && !hasModel) return { kind: "unreadable" };
+  if (parsed.unread && !hasModel) return parsed.unclearFood ? { kind: "ask", reason: "wish_or_avoid" } : { kind: "unreadable" };
+  // Ordering while these are unclear is never right, so they are asked again until they are settled.
+  if (parsed.allergyDoubt && !NO_FOOD.includes(parsed.intent)) return { kind: "ask", reason: "which_allergen" };
+  if (parsed.unclearFood && parsed.intent === "order") return { kind: "ask", reason: "wish_or_avoid" };
   if (BY_CODE.includes(parsed.intent)) return { kind: "by_code" };
 
-  // Ordering while an allergy is unclear is never right, so this one may be asked again.
-  if (parsed.unclearAllergy && cart.applied_rules.allergens.length === 0) return { kind: "ask", reason: "which_allergen" };
   const doubt = findDoubt(parsed, cart);
   if (doubt === "nothing_specific" && pending) return { kind: "repeat_bill" };
   if (doubt === null) return { kind: "act" };
-  // One question is enough. After that the agent picks something, unless there is a cart to go on with.
   if (!state.asked || parsed.smallTalk) return { kind: "ask", reason: doubt };
-  return doubt === "nothing_specific" && cart.items.length > 0 ? { kind: "new_bill" } : { kind: "act" };
+  if (doubt !== "nothing_specific") return { kind: "act" };
+  // One question is enough. After "anything" the agent picks something, unless there is a cart to go on with.
+  // Words it does not understand are no reason to put a dish in the cart.
+  if (!parsed.handsOver) return { kind: "ask", reason: doubt };
+  return cart.items.length > 0 ? { kind: "new_bill" } : { kind: "act" };
 }
 
 function findDoubt(parsed: Parsed, cart: CartView): AskReason | null {

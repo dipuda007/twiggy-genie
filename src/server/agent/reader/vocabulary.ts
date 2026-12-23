@@ -35,6 +35,10 @@ export const UNLISTED_INGREDIENTS = new Set(["onion", "garlic", "mushroom", "alo
 /** Allergens nobody orders on their own. Alone they are always something to avoid. */
 export const BARE_ALLERGENS = new Set(["peanut", "nut", "treenut", "gluten", "soy", "dairy", "lactose", "shellfish"]);
 
+/** "Chicken mutton" is two kinds of meat, not one dish. */
+export const MEATS = new Set(["chicken", "mutton", "fish", "prawn", "crab"]);
+const areBothMeats = (group: string[], word: string) => MEATS.has(word) && group.every((other) => MEATS.has(other));
+
 /** Words that mostly describe another dish: after "chicken" the name goes on, after "dosa" it is complete. */
 const DESCRIBING = new Set(["chicken", "paneer", "masala", "egg"]);
 const KINDS_OF_DISH = new Set(
@@ -80,7 +84,7 @@ export function groupDishes(words: string[]): string[][] {
   const groups: string[][] = [];
   for (const word of words) {
     const group = groups.at(-1);
-    if (group && (onOneDish([...group, word]) || (!isComplete(group) && !BARE_ALLERGENS.has(word)))) group.push(word);
+    if (group && !areBothMeats(group, word) && (onOneDish([...group, word]) || (!isComplete(group) && !BARE_ALLERGENS.has(word)))) group.push(word);
     else groups.push([word]);
   }
   return groups;

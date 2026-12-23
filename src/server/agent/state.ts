@@ -2,6 +2,7 @@ import { DIETS, type Diet } from "../domain/guards";
 import type { PendingConfirmation } from "./events";
 import type { FoodRequest } from "./reader/food-request";
 import type { Option } from "./reader/pick-offered";
+import type { AllergyDoubt } from "./reader/food-rules";
 import type { Parsed } from "./reader/understand";
 
 /** Limits the user stated in chat. Code adds them to every tool call, so a model cannot forget them. */
@@ -24,6 +25,8 @@ export type OpenQuestion =
 export type AgentState = {
   version: typeof STATE_VERSION;
   stated: Stated;
+  /** Set until the user says which allergy it is. Nothing is ordered before that. */
+  allergyDoubt: AllergyDoubt;
   /** Dishes and ingredients the user does not want, kept until the user asks for one of them. */
   disliked: string[];
   /** Set when a bill was shown. Only a yes in a later turn can use it. */
@@ -39,7 +42,7 @@ export type AgentState = {
 };
 
 /** Raised when the shape above changes, so that rows saved by older code are not misread. */
-export const STATE_VERSION = 2;
+export const STATE_VERSION = 3;
 
 export const NOTHING_STATED: Stated = { diet: null, allergens: [], maxTotal: null, maxEta: null };
 
@@ -47,6 +50,7 @@ export function newState(): AgentState {
   return {
     version: STATE_VERSION,
     stated: NOTHING_STATED,
+    allergyDoubt: null,
     disliked: [],
     pending: null,
     question: null,

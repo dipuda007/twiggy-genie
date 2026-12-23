@@ -56,7 +56,7 @@ describe("allergies fail closed", () => {
   });
 
   it("notices an allergy without a food, to ask about it", () => {
-    expect(understand("I have a food allergy, order biryani").unclearAllergy).toBe(true);
+    expect(understand("I have a food allergy, order biryani").allergyDoubt !== null).toBe(true);
   });
 
   it.each(["I am not allergic to peanuts", "no allergies", "allergies: none", "when I ate egg biryani last time it was great", "no rush, get biryani", "I don't like paneer"])("sets no allergy: %s", (message) => {
@@ -115,6 +115,12 @@ describe("questions change nothing", () => {
     ["how do I cancel an order?", "ask_cancelling", "cancelling"],
     ["can I cancel my order later if I want?", "ask_cancelling", "cancelling"],
     ["how are you doing today?", "ask_other", "unknown"],
+    ["yeh veg hai ya nonveg", "ask_dish", "diet"],
+    ["anda to nahi hai isme", "ask_dish", "allergens"],
+    ["is the chicken halal", "ask_dish", "not_listed"],
+    ["is this restaurant any good", "ask_dish", "restaurant"],
+    ["how much time will it take", "show_cart", "bill"],
+    ["has the kitchen started", "track_order", "order"],
   ])("%s", (message, intent, topic) => {
     expect(understand(message)).toMatchObject({
       intent,
@@ -147,6 +153,11 @@ describe("cancelling needs a plain instruction", () => {
     ["cancel kaise kare", "ask_cancelling"],
     ["I don't want this order anymore", "ask_cancelling"],
     ["cancel the biryani", "remove"],
+    ["cancle my order", "cancel_order"],
+    ["cancel krdo yaar", "cancel_order"],
+    ["order band karo", "cancel_order"],
+    ["order nahi chahiye ab", "ask_cancelling"],
+    ["hope nobody cancels my order", "keep_order"],
   ])("%s", (message, intent) => {
     expect(understand(message).intent).toBe(intent);
   });

@@ -45,6 +45,13 @@ const COMMON = new Set(
     "mom mother dad father son daughter wife husband brother sister friend kid kids baby child guest boss roommate person people one who hmm ok okay well not know idk sure maybe none what why").split(" "),
 );
 
+export const isSignal = (word: string): boolean => SIGNALS.has(word);
+
+/** A word that means nothing to the parser: no food, no refusal and no everyday word. */
+export function isUnknownWord(word: string): boolean {
+  return /^[a-z]+$/.test(word) && !COMMON.has(word) && !isNamed(word) && !SIGNALS.has(word) && !NEW_WISH.test(word);
+}
+
 function isNamed(word: string): boolean {
   return word === "spicy" || DIET_WORD.test(word) || isFood(word) || isIngredient(word) || cuisineCalled(word) !== null;
 }
@@ -163,15 +170,14 @@ function allergyScope(words: string[], index: number): Scope | null {
 
 /** "Allergic to mango", "mango allergy": an ingredient we have no data about, but must not forget. */
 export function unknownAllergen(words: string[], index: number): string | null {
-  const isUnknown = (word: string) => !COMMON.has(word) && !isNamed(word) && !SIGNALS.has(word) && !NEW_WISH.test(word) && /^[a-z]+$/.test(word);
   if (LEADS_TO_ALLERGEN.test(words[index + 1] ?? "")) {
     const rest = words.slice(index + 2);
-    const start = rest.findIndex(isUnknown);
+    const start = rest.findIndex(isUnknownWord);
     const stop = rest.findIndex((word) => isNamed(word) || NEW_WISH.test(word));
     if (start >= 0 && (stop < 0 || start < stop) && words[index + 1] !== "is") return rest[start]!;
   }
   let before = index - 1;
   while (before >= 0 && BEFORE_ALLERGY.test(words[before]!)) before--;
   const word = words[before];
-  return word !== undefined && isUnknown(word) ? word : null;
+  return word !== undefined && isUnknownWord(word) ? word : null;
 }

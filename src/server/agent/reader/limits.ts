@@ -21,8 +21,10 @@ const RATINGS = [
   /\b(?:above |over |at least )?(\d(?:\.\d)?) (?:plus |or more |and above )?(?:stars?|rated|rating)\b/g,
 ];
 
-/** Minutes that are not a delivery limit: "wait 2 minutes", "I waited 50 minutes", "not before 45 minutes". */
-const OTHER_MINUTES = /\b(?:not )?(?:wait|waited|waiting|after|before|at least|more than|over|took|late|since)(?: [a-z]+){0,2} \d{1,3} minute\b|\b\d{1,3} minute (?:ago|late|back)\b/g;
+/** "After 1 hour" plans the order for later. */
+const LATER = /\b(?:after|in the next) \d{1,2} hour\b|\bafter \d{1,3} minute\b|\b\d{1,2} hour (?:later|baad)\b/g;
+/** Minutes that are not a delivery limit: "ek min", "wait 2 minutes", "I waited 50 minutes", "not before 45 minutes". */
+const OTHER_MINUTES = /\b(?:not )?(?:wait|waited|waiting|after|before|at least|more than|over|took|late|since)(?: [a-z]+){0,2} \d{1,3} minute\b|\b\d{1,3} minute (?:ago|late|back)\b|(?<!\b(?:in|within|under|less than|max) )\b[1-9] minute\b(?! (?:mein|ke andar|tak))/g;
 const MINUTES = /\b(?:(?:in|within|under|less than|max|about|around|by) )*(\d{1,3}) minute\b(?: (?:mein|me|ke andar|tak|max))*/g;
 const HOURS = /\b(?:(?:in|within|under|less than|max|about|around|by) )*(\d) hour\b(?: (?:mein|me|ke andar|tak|max))*/g;
 
@@ -32,7 +34,7 @@ const AT_LEAST = new RegExp(`\\b(?:above|over|more than|at least|minimum) ${RUPE
 const AT_MOST = [
   new RegExp(`\\bbetween ${RUPEES} (?:and|to) ${RUPEES}`, "g"),
   new RegExp(`\\b(?:(?:under|below|within|less than|cheaper than|max|maximum|up ?to|at most|budget|limit|spend|total|is|of|only) )*(?:under|below|within|less than|cheaper than|max|maximum|up ?to|at most|budget|limit|budget is|limit is|budget of|limit of|spend) ${RUPEES}`, "g"),
-  new RegExp(`\\b${RUPEES} (?:(?:ka|ki|ke|hai|is) )*(?:budget|limit|max|maximum|total|andar|se kam|tak|neeche|or less|mein)\\b`, "g"),
+  new RegExp(`\\b${RUPEES} (?:(?:ka|ki|ke|hai|is) )*(?:budget|limit|max|maximum|total|andar|se kam|tak|neeche|or less|mein|altogether|overall|all in|in all|in total)\\b`, "g"),
   /\b(?:(?:for|in|around|about|only|have) )*(?:rs (\d{2,5})\b|(\d{2,5}) rs\b)(?: (?:only|hai|total))*/g,
   /\bfor (\d{3,5})\b/g,
 ];
@@ -49,6 +51,7 @@ export function readLimits(text: string): Limits {
   };
 
   // Times first: "within 30 minutes" must not become a limit of Rs 30.
+  cut(LATER, () => (found.clockTime = true));
   cut(OTHER_MINUTES);
   cut(MINUTES, (n) => (found.maxEta = n));
   cut(HOURS, (n) => (found.maxEta = n * 60));

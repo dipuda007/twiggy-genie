@@ -20,11 +20,13 @@ const IT = /\b(?:it|this|that|them|last)\b/;
 const POLITE = "(?:actually|please|ok|okay|no|yes|sorry|just|only|sirf|make|it|that|now|then|and|ji|bhai)";
 
 const LESS = [/\b(\d{1,2}) (?:less|fewer|kam)\b/, /\b(?:remove|cancel|drop|delete|take out|take off) (\d{1,2})\b/, /\b(\d{1,2}) (?:hata|nikal)\b/, /\b(?:reduce|decrease)\b.* by (\d{1,2})\b/];
-const MORE = [/\b(\d{1,2}) (?:more|extra|aur)\b(?! (?:thing|item|dish|minute))/, /\b(?:increase|add)\b.* by (\d{1,2})\b/, /\banother( 1)?$/];
+const MORE = [/\b(\d{1,2}) (?:more|extra)\b(?! (?:thing|item|dish|minute))/, /\b(?:increase|add)\b.* by (\d{1,2})\b/, /\banother( 1)?$/];
 const EXACT = [
   /\bmake (?!me\b|an?\b)(?:(?!order|from)[a-z]+ )*(\d{1,2})\b/,
   /\b(?:change|increase|reduce|decrease|set|update|bring|cut)\b.* to (\d{1,2})\b/,
   /\b(\d{1,2})(?: plate)? (?:kar do|kardo|karo|kar dena|kar dijiye)\b/,
+  // "Ek hi kaafi hai", "5 chahiye", "2 is enough"
+  /\b(\d{1,2})(?: hi)?(?: plate)?(?: is| are)? (?:kaafi|enough|chahiye|bas|will do)\b/,
   /\b(?:just|only) (\d{1,2})\b/,
   /\b(\d{1,2}) (?:instead|of (?:them|those|these|it|that))\b/,
   // "2 plates please" and nothing else.

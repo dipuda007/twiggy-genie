@@ -12,6 +12,10 @@ describe("amounts", () => {
     ["crab masala x2", [[2, "crab masala"]]],
     ["a couple of masala dosas", [[2, "masala dosa"]]],
     ["half dozen idlis", [[6, "idli"]]],
+    ["vada pav 4 pcs", [[4, "vada pav"]]],
+    ["veg biryani 1, egg biryani 2", [[1, "veg biryani"], [2, "egg biryani"]]],
+    ["we are 3, one pav bhaji each", [[3, "pav bhaji"]]],
+    ["dono ke liye ek ek pav bhaji", [[2, "pav bhaji"]]],
     ["2 masala dosa 1 idli sambar", [[2, "masala dosa"], [1, "idli sambar"]]],
     ["Two chicken biryani and one veg biryani please, all from same place", [[2, "chicken biryani"], [1, "veg biryani"]]],
   ])("%s", (message, items) => {
@@ -44,6 +48,10 @@ describe("price and time limits", () => {
     ["don't go above 300 please", 300],
     ["dinner for 4, 300 each", 1200],
     ["biryani for 4 under 250 per head", 1000],
+    ["2 vada pav, 300 se zyada nahi", 300],
+    ["zyada se zyada 150", 150],
+    ["biryani 200 se jyada nahi honi chahiye", 200],
+    ["2 desserts, 300 altogether", 300],
     ["something above 200 rupees", null],
     ["dinner within 30 minutes", null],
   ])("price: %s", (message, maxTotal) => {
@@ -55,6 +63,9 @@ describe("price and time limits", () => {
     ["biryani in 30-40 mins", 40],
     ["not more than 30 minutes", 30],
     ["wait 2 mins, asking my wife", null],
+    ["ok ok ek min", null],
+    ["30 min se zyada nahi", 30],
+    ["sure, after 1 hour", null],
     ["last time I waited 50 minutes, get me a masala dosa", null],
     ["masala dosa but not before 45 minutes", null],
   ])("time: %s", (message, maxEta) => {
@@ -113,6 +124,9 @@ describe("changes to the cart", () => {
     ["cancel one of them", { by: -1 }, []],
     ["one more biryani please", { by: 1 }, ["biryani"]],
     ["change the dosa to 4", { to: 4 }, ["dosa"]],
+    ["5 chahiye", { to: 5 }, []],
+    ["ek hi kaafi hai", { to: 1 }, []],
+    ["ek aur", { by: 1 }, []],
   ])("amount: %s", (message, change, targets) => {
     expect(understand(message)).toMatchObject({ intent: "set_quantity", change, targets });
   });
@@ -132,14 +146,15 @@ describe("yes and no", () => {
   it.each([
     "yes", "Yes please!", "yess", "y", "yes order", "yes i confirm", "confirm order", "ok done", "perfect, go ahead", "book it",
     "sahi hai, order karo", "haan ji", "haa bhai mangwa do", "order kar do", "हाँ जी", "जी हाँ, ऑर्डर कर दो", "yes 👍",
+    "👍", "chalo order kar do", "sure why not", "ha bilkul", "ok place", "theek h bhej do", "yep thats right", "हां भेज दो",
   ])("yes: %s", (message) => expect(understand(message).reply).toBe("yes"));
 
   it.each([
     "yes but make it two", "yes?", "is that a yes", "ok", "yes 👎", "yes :(", "yes if it comes in 20 min", "yes, and add a dosa",
-    "not yes", "place it without onions",
+    "not yes", "place it without onions", "nice place", "haha", "😊", "theek hai", "kal bhej do", "ok let me ask my mom",
   ])("not a yes: %s", (message) => expect(understand(message).reply).toBeNull());
 
-  it.each(["no", "nahi", "not yet", "cancel", "don't order", "wait"])("no: %s", (message) =>
+  it.each(["no", "nahi", "not yet", "cancel", "don't order", "wait", "not hungry"])("no: %s", (message) =>
     expect(understand(message).reply).toBe("no"),
   );
 });

@@ -26,6 +26,7 @@ const DOUBTS: Record<AskReason, string> = {
   which_item: "The change could mean more than one dish in the cart.",
   not_in_cart: "The dish the user wants to change is not in the cart.",
   which_allergen: "The user has an allergy but did not say which food it is.",
+  wish_or_avoid: "It is unclear whether the user wants this food or avoids it.",
 };
 
 function describeCart(cart: CartView): string {

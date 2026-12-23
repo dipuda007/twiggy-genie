@@ -11,7 +11,7 @@ const SAME_WORD: Record<string, string> = {
   egg: "anda ande",
   chicken: "murgh murg chiken chikn chickn",
   mutton: "lamb keema",
-  nonveg: "meat maas mans gosht nonvegetarian",
+  nonveg: "meat maas maans mans gosht nonvegetarian maasahaar mansahar maasahaari mansahari",
   rice: "chawal",
   noodles: "noodle chowmein",
   prawn: "shrimp jhinga jheenga",
@@ -28,8 +28,8 @@ const SAME_WORD: Record<string, string> = {
   onion: "pyaaz pyaz kanda",
   garlic: "lahsun lehsun lasun",
   dairy: "doodh",
-  jain: "jains",
-  veg: "vegetable",
+  jain: "jains jaini jainism jian satvik saatvik sattvic sattvik paryushan",
+  veg: "vegetable vej vegg",
   dessert: "sweets mithai meetha meethi",
   healthy: "light halka",
   northindian: "punjabi",
@@ -40,19 +40,22 @@ const SAME_WORD: Record<string, string> = {
   no: "zero",
   without: "minus bina",
   allergy: "intolerant intolerance anaphylactic anaphylaxis",
-  reaction: "sick ill vomit vomiting rash rashes hives swell swelling swollen itch itching itchy throat bloated cramp kill die hospital",
+  reaction: "sick ill vomit vomiting rash rashes hives swell swelling swollen itch itching itchy throat bloated cramp kill die hospital khujli ulti ultiyan tabiyat tabiyet takleef enemy enemies",
   dislike: "hate",
   double: "dugna twice",
   only: "sirf",
   minute: "min",
   hour: "hr ghanta ghante",
-  plate: "portion serving",
+  plate: "portion serving pcs pc piece nos qty",
+  cancel: "cancle cancal cansel cancell kensal kainsal",
+  order: "ordr oder orda",
+  better: "behtar",
 };
 const SPELLINGS = new Map(Object.entries(SAME_WORD).flatMap(([word, others]) => others.split(" ").map((other) => [other, word] as const)));
 
 /** Typos that follow a pattern, so nobody has to list them all. */
 const TYPOS: Array<[RegExp, string]> = [
-  [/^v[ae]g[aei]?t[aeiou]*r[aeiou]*ns?$/, "vegetarian"],
+  [/^v[ae]gg?[aei]?t[aeiou]*r[aeiou]*ns?$/, "vegetarian"],
   [/^egg?[aei]?t[aeiou]*r[aeiou]*ns?$/, "eggetarian"],
   // No diet here allows fish without meat, so this one gets the stricter diet and never meat.
   [/^pesc[aeo]t[a-z]*$/, "eggetarian"],
@@ -65,6 +68,7 @@ const NOT_A_PLACE = "(?! (?:hub|express|point|corner|junction|house|cafe|darbar|
 const SPICY = "(?:spicy|spice|teekha|tikha|teekhi|mirch)";
 const NO_MEAT = "(?:no|not|not eat|never eat) (?:any )?(?:meat|non ?veg)";
 const VEGETARIAN = `(?:veg|shakahari|veg(?!an\\b)[a-z]*n|${NO_MEAT})`;
+const MORE_THAN = "zyada|zyaada|jyada|jyaada|jada|zada|upar|oopar|mehnga|mehenga";
 /** What may stand between "vegetarian" and "egg is fine". A "no" or "not" there means the opposite. */
 const GLUE = "(?: (?:[,.]|but|and|i|we|am|is|are|for|also|can|do|who|though|lekin|par|hoon|hu|hain|hai))*";
 
@@ -94,6 +98,21 @@ const PHRASES: Array<[RegExp, string]> = [
   [/\bco?eliac\b/g, "gluten allergy"],
   [/\b(egg|nut|peanut|dairy|gluten|meat)less\b/g, "without $1"],
 
+  // Ways to say that a food is off the table.
+  [/\b(?:stopped|stop|quit|gave up|given up|giving up|left)(?: (?:eating|having|taking))? (?=[a-z])(?!(?:my|the|this) )/g, "cannot "],
+  [/\bmana (?:kiya|kar diya|kara)(?: (?:hai|h|tha))?\b/g, "cannot"],
+  [/\b(?:band (?:hai|h|kar (?:diya|di|diye|rakha))|chh?od(?:a| diya| di| rakha)?|chhor diya|mana)\b(?: (?:hai|hain|h|he))?|\b(?:is|are) (?:against my [a-z]+|off limits|forbidden|banned)\b/g, "nahi"],
+  [/\bleave out\b|\bstay away from\b/g, "without"],
+  [/\bno root (?:veg|vegetables?|veggies)\b/g, "jain only"],
+  [/\bplants? based(?: (?:food|diet|only))*\b/g, "vegan"],
+  // "I no eat egg", "pani puri rehne do"
+  [/\b(?:no|never|not) (?:eat|eating|touch)\b/g, "cannot eat"],
+  [/(?<=[a-z] )(?:rehne|jaane|jane|chh?od) (?:do|de|dijiye)\b/g, "nahi"],
+
+  // "300 se zyada nahi", "zyada se zyada 150"
+  [new RegExp(`\\b((?:rs )?\\d{1,5}(?: rs| minutes?| min| hours?)?) se (?:${MORE_THAN}) (?:ka |ki |ke )?(?:nahi|nahin|nhi|mat|na)\\b(?: (?:ho|hona|honi|hone|chahiye|jana|jaye|hai))*`, "g"), "under $1 ,"],
+  [new RegExp(`\\b(?:${MORE_THAN}|maximum|max) se (?:${MORE_THAN}|maximum|max)\\b`, "g"), "under"],
+
   // "Vegetarian but egg is fine" is a diet of its own.
   [new RegExp(`\\b${VEGETARIAN}\\b${GLUE} (?:eggs?|anda|ande)(?: (?:is|are|also|bhi|toh))* (?:fine|ok|okay|allowed|good|cool|chalega|chalta|chalte)\\b`, "g"), "eggetarian"],
   [new RegExp(`\\b${VEGETARIAN}\\b${GLUE} (?:eats?|have|has|take|includ[a-z]*|except|except for) eggs?\\b(?! (?:biryani|fried|rice))`, "g"), "eggetarian"],
@@ -109,13 +128,19 @@ const PHRASES: Array<[RegExp, string]> = [
   [/\b(?:any|every|some)thing (?:but|other than|apart from|besides)\b|\b(?:other than|apart from|instead of)\b/g, "except"],
   [/\b(?:ki jagah|ke badle|ki bajay)\b(?: par| pe| mein)?/g, "nahi ,"],
   [/\bke bina\b/g, "nahi"],
+  [/\bsays? (?:a big )?no(?: to)?\b/g, "nahi"],
+  // "Ek aur", "aur ek de do"
+  [/\b(ek|do|teen|[1-9]) aur(?= ?(?:$|[.,?]|(?:de|do|dena|chahiye|add|plate|please|bhej|kar)\b))/g, "$1 more"],
+  [/\baur (ek|teen|[1-9])(?= ?(?:$|[.,?]|(?:de|do|dena|chahiye|add|plate|please|bhej|kar)\b))/g, "$1 more"],
   [/\b(?:bored|tired|sick|fed up) (?:of|with)\b/g, "dislike"],
   [/\b(?:do|does) not (?:really )?(?:like|love|enjoy|fancy)\b|\bnot (?:a|an|much of a) (?:big )?fan of\b/g, "dislike"],
   // "I get dizzy when I eat eggs": the symptom can be any word, the form of the sentence says enough.
   [/\b(?:if|when|whenever|after) (?:i|we|he|she|they|my [a-z]+) (?:eats?|have|has|takes?|touch(?:es)?)\b/g, "reaction to"],
   [/\bkuch bhi\b/g, "anything"],
 
-  [/\b(?:stop|abort|call off) (?=(?:my|the|this) order\b)/g, "cancel "],
+  [/\b(?:stop|abort|call off|drop) (?=(?:my|the|this) order\b)/g, "cancel "],
+  [/\border (?:band|rok|radd) (?:karo|kar do|kardo|do)\b/g, "cancel order"],
+  [/\border (?:nahi|nahin|nhi) chahiye\b/g, "do not want my order"],
 
   // Everyday sayings with a "no" or "not" that refuse nothing.
   [/\bno wait\b/g, "actually"],

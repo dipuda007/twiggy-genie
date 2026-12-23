@@ -131,10 +131,28 @@ describe("the cart settles what a message means", () => {
     ["actually 3 masala dosas", "set_quantity", ["masala dosa"]],
     ["one more vada", "order", []],
     ["also add an idli", "order", []],
+    ["no, idli", "swap", ["masala dosa"]],
+    ["idli better rahega", "swap", ["masala dosa"]],
+    ["non veg", "swap", ["masala dosa"]],
+    ["masala dosa rehne do", "remove", ["masala dosa"]],
+    ["ok fine wahi bhej do", "show_cart", []],
   ])("with a masala dosa in it: %s", (message, intent, targets) => {
     const parsed = settled(message, cartOf("Masala Dosa"));
     expect(parsed.intent).toBe(intent);
     if (targets.length > 0) expect(parsed.targets).toEqual(targets);
+  });
+
+  it("'only the dosa' takes the rest out", () => {
+    expect(settled("only the dosa", cartOf("Masala Dosa", "Idli Sambar"))).toMatchObject({ intent: "remove", targets: ["idli sambar"] });
+  });
+
+  it.each([
+    ["cancel the biryani", "ask_cancelling"],
+    ["phir se wahi mangwa do", "usual"],
+    ["same again", "usual"],
+    ["kitni der aur", "track_order"],
+  ])("without a cart it is about the last order: %s", (message, intent) => {
+    expect(settled(message, cartOf()).intent).toBe(intent);
   });
 
   it("an answer completes the question before it", () => {

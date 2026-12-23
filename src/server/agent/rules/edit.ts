@@ -114,6 +114,7 @@ function replacementsFor(line: CartLine, menu: Choice[], { request, targets }: P
 
   const fits = rank(menu, wanted, request.sort, gate.state.disliked).filter(({ dish }) => {
     if (cart.items.some((item) => item.dish_id === dish.dish_id)) return false;
+    if (request.vegOnly && dish.veg_type !== "veg") return false;
     if (request.compare === "milder" && dish.spice_level >= line.spice_level) return false;
     if (request.compare === "cheaper" && dish.price >= line.unit_price) return false;
     if (request.spice === "spicy" && dish.spice_level < 4) return false;

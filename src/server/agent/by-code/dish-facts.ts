@@ -7,12 +7,14 @@ import type { ToolGate } from "../gate";
 import { describeAllergens } from "../notes";
 import type { Question } from "../reader/question";
 import { type Reply, reply } from "../replies";
-import { rupees } from "../summaries";
+import { reasonOnly, rupees } from "../summaries";
 
 const VEG_TYPE: Record<DishView["veg_type"], string> = { veg: "is vegetarian", egg: "contains egg", nonveg: "is non-vegetarian" };
+const PORTION = /enough|serve|portion|big|people/;
 const HEAT = ["not spicy", "very mild", "mild", "medium spicy", "spicy", "very spicy"];
 
 export async function answerAboutDish(gate: ToolGate, cart: CartView, question: Question): Promise<Reply> {
+  if (question.topic === "restaurant" && cart.restaurant) return aboutRestaurant(gate, cart.restaurant.restaurant_id);
   const dishes = await dishesAskedAbout(gate, cart, question.dishes);
   if (dishes.length === 0) {
     const name = question.dishes.join(" or ");
@@ -21,6 +23,13 @@ export async function answerAboutDish(gate: ToolGate, cart: CartView, question: 
   const facts = dishes.map((dish) => describe(dish, question)).join(" ");
   const asksForSafety = question.topic === "allergens" || question.topic === "everything";
   return reply(asksForSafety ? `${facts} Only the restaurant can tell you about traces.` : facts);
+}
+
+async function aboutRestaurant(gate: ToolGate, restaurantId: string): Promise<Reply> {
+  const menu = await gate.call("get_menu", { restaurant_id: restaurantId });
+  if (!menu.ok) return reply(reasonOnly(menu.error.message));
+  const { name, rating, cuisine, distance_km: distance } = menu.data.restaurant;
+  return reply(`${name} is rated ${rating} of 5. It is a ${cuisine} restaurant, ${distance} km away.`);
 }
 
 /** "It" is what is in the cart, or else what was ordered last. A dish that is in neither is looked up. */
@@ -45,10 +54,13 @@ async function fromMenu(gate: ToolGate, restaurantId: string, lines: Array<{ dis
   return menu.ok ? menu.data.dishes.filter((dish) => lines.some((line) => line.dish_id === dish.dish_id)) : [];
 }
 
-function describe(dish: DishView, { topic, ingredients }: Question): string {
+function describe(dish: DishView, { topic, ingredients, notListed }: Question): string {
   const name = baseName(dish.name);
   const diet = `${name} ${VEG_TYPE[dish.veg_type]}${dish.jain_friendly ? " and Jain-friendly" : ", and not Jain-friendly"}.`;
   const spice = `${name} is ${HEAT[dish.spice_level]}: level ${dish.spice_level} of 5.`;
+  if (notListed && PORTION.test(notListed)) return `The menu does not say how big a portion of ${name} is, so I cannot tell.`;
+  if (topic === "not_listed") return `The menu does not say anything about "${notListed}" for ${name}. Please ask the restaurant.`;
+  if (topic === "price") return `${dish.name} costs ${rupees(dish.price)}.`;
   if (topic === "diet") return diet;
   if (topic === "spice") return spice;
   if (topic === "allergens") return describeContents(dish, ingredients);

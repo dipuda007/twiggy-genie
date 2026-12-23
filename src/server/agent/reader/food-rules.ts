@@ -5,8 +5,12 @@
 import { findAllergens, normalizeAllergens } from "../../domain/allergens";
 import { DIETS, type Diet } from "../../domain/guards";
 import type { Clause } from "./clauses";
+import { correctAllergenTypos } from "./doubts";
 import { type Named, type Scope, type Signal, findScope, namedGroups, nextSignal, unknownAllergen } from "./refusals";
-import { BARE_ALLERGENS, cuisineCalled, isFood, isIngredient, isMenuWord } from "./vocabulary";
+import { BARE_ALLERGENS, MEATS, cuisineCalled, isFood, isIngredient, isMenuWord } from "./vocabulary";
+
+/** An allergy to something the menus do not list, or, with null, to something the user did not name. */
+export type AllergyDoubt = { unlisted: string | null } | null;
 
 export type FoodRules = {
   diet: Diet | null;
@@ -16,19 +20,21 @@ export type FoodRules = {
   mild: boolean;
   /** What the user says does not apply: "not allergic to peanuts", "not a vegetarian". */
   denied: { diet: boolean; allergens: string[] };
-  /** An allergy was mentioned but not which one, so Genie has to ask. */
-  unclearAllergy: boolean;
+  /** Genie has to ask about an allergy before anything is ordered. */
+  allergyDoubt: AllergyDoubt;
   /** The clauses without everything that was understood here. */
   rest: Clause[];
 };
 
+/** Allergies that have nothing to do with a meal. */
+export const NOT_FOOD = /^(?:dust|pollen|latex|perfume|smoke|cats?|dogs?|pets?|sun|seasonal)$/;
 const PERSON = /^(?:am|are|main|hum)$/;
 const STRICT: Signal[] = ["allergy", "reaction", "cannot"];
 /** Words that make "veg" a statement about a person or a whole meal, next to it on either side. */
 const BEFORE_VEG = /^(?:am|are|is|be|pure|only|strict|strictly|eat|main|hum|log|all|proper)$/;
 const AFTER_VEG = /^(?:only|hoon|hain|hai|hu|ho|food|meal|dinner|lunch|breakfast|khana|khata|khati|khate|people|person|family|diet)$/;
 /** "Soy" and "all other nuts" go on with a list. "Soy please" and "paneer tikka" do not. */
-const LIST_FILLER = /^(?:the|a|any|all|both|other|some|of|raw|types?|kinds?|products?|items?|also|too|bhi)$/;
+const LIST_FILLER = /^(?:the|a|any|all|both|other|some|of|raw|types?|kinds?|products?|items?|also|too|bhi|sab|last|years?|months?|weeks?|days?|ago|since|now|long|anymore)$/;
 
 class RuleReader {
   readonly rules: FoodRules = {
@@ -37,13 +43,14 @@ class RuleReader {
     avoid: [],
     mild: false,
     denied: { diet: false, allergens: [] },
-    unclearAllergy: false,
+    allergyDoubt: null,
     rest: [],
   };
   /** Set while a list of refused ingredients may go on in the next clause. */
   private openList: Signal | null = null;
 
-  read({ words: given, joined }: Clause): void {
+  read({ words: written, joined }: Clause): void {
+    const given = correctAllergenTypos(written);
     if (joined && this.openList && isPlainList(given)) return this.refuse(namedGroups(given), this.openList);
     this.openList = null;
 
@@ -53,6 +60,8 @@ class RuleReader {
       const scope = findScope(words, found);
       if (scope) this.applyScope(scope, signal, joined);
       else if (signal === "allergy") this.readUnknownAllergy(words, index);
+      // "Prawns and I are enemies"
+      else if (signal === "reaction" && joined) this.refuseListBefore(signal);
       const from = Math.min(index, scope?.from ?? index);
       const to = Math.max(index + 1, scope?.to ?? 0);
       words = [...words.slice(0, from), ...words.slice(to)];
@@ -67,8 +76,10 @@ class RuleReader {
       return;
     }
     this.refuse(scope.groups, signal);
-    const { sort } = scope.groups.at(-1)!;
-    if (!scope.back && (sort === "ingredient" || sort === "meat")) this.openList = signal;
+    const { sort, words } = scope.groups.at(-1)!;
+    // "I left chicken and mutton". But "no chicken, mutton" may ask for mutton instead.
+    const isMeat = sort === "meat" || (STRICT.includes(signal) && MEATS.has(words[0]!));
+    if (!scope.back && (sort === "ingredient" || isMeat)) this.openList = signal;
     if (scope.back && scope.from === 0 && joined) this.refuseListBefore(signal);
   }
 
@@ -90,11 +101,12 @@ class RuleReader {
     }
   }
 
-  /** The server keeps an allergen it does not know, and warns that the menus cannot confirm it. */
+  /** The server keeps an allergen it does not know, but no menu can confirm it, so Genie asks as well. */
   private readUnknownAllergy(words: string[], index: number): void {
-    const unknown = unknownAllergen(words, index);
-    if (unknown) this.rules.allergens.push(...normalizeAllergens([unknown]));
-    else this.rules.unclearAllergy = true;
+    if (words.some((word) => NOT_FOOD.test(word))) return;
+    const unlisted = unknownAllergen(words, index);
+    if (unlisted) this.rules.allergens.push(...normalizeAllergens([unlisted]));
+    this.rules.allergyDoubt = { unlisted };
   }
 
   /** "Egg and milk make me sick": the first half was read before its meaning was clear. */
@@ -149,7 +161,8 @@ function canAvoidByName(word: string, signal: Signal): boolean {
 }
 
 function isPlainList(words: string[]): boolean {
-  return words.some(isIngredient) && words.every((word) => isIngredient(word) || word === "nonveg" || LIST_FILLER.test(word));
+  const canBeListed = (word: string) => isIngredient(word) || word === "nonveg" || MEATS.has(word);
+  return words.some(canBeListed) && words.every((word) => canBeListed(word) || LIST_FILLER.test(word));
 }
 
 /** `asked` holds the questions. They set no rule unless they mention an allergy: "is it safe for my nut allergy?" */
@@ -159,8 +172,11 @@ export function readFoodRules(told: Clause[], asked: Clause[]): FoodRules {
   const { rules } = reader;
   const questionWords = asked.flatMap((clause) => clause.words);
   // "Does it have peanuts? I am allergic." names the allergen in the other sentence.
-  if (rules.unclearAllergy || questionWords.includes("allergy")) rules.allergens.push(...questionWords.flatMap(findAllergens));
-  rules.unclearAllergy &&= rules.allergens.length === 0;
+  const unnamed = rules.allergyDoubt?.unlisted === null;
+  if (unnamed || questionWords.includes("allergy")) rules.allergens.push(...questionWords.flatMap(findAllergens));
+  if (unnamed && rules.allergens.length > 0) rules.allergyDoubt = null;
+  // "No chicken, no mutton" is about meat, not about two dishes.
+  if (["chicken", "mutton", "fish"].filter((meat) => rules.avoid.includes(meat)).length > 1) rules.diet ??= "eggetarian";
   rules.allergens = [...new Set(rules.allergens)].sort();
   return rules;
 }

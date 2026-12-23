@@ -55,6 +55,7 @@ export async function runTurn(input: TurnInput): Promise<TurnResult> {
 
   const read = readMessage(message, state);
   state.stated = tighten(state.stated, read.stated);
+  state.allergyDoubt = read.allergyDoubt;
   state.disliked = dislikedAfter(state.disliked, read.request);
   const viewed = await gate.call("view_cart");
   if (!viewed.ok) throw new Error(viewed.error.message);

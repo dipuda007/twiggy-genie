@@ -38,6 +38,8 @@ export function joinClauses(clauses: Clause[]): string {
 export function splitSentences(text: string): string[] {
   return text
     .replace(QUESTION_AFTER_COMMA, " .")
+    // "Doodh to nahi hai na, doctor ne mana kiya hai": the second half is no part of the question.
+    .replace(/\b(na|kya) ,/g, "$1 .")
     .split(/(?<=\?)|(?:^| )\.(?= |$)/)
     .map((sentence) => sentence.trim())
     .filter((sentence) => /[a-z0-9]/.test(sentence));

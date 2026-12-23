@@ -103,6 +103,20 @@ export function questionFor(reason: AskReason, parsed: Parsed, cart: CartView): 
     case "not_in_cart":
       return reply(`I do not see ${targets.join(" or ")} in your cart. Which one do you mean: ${names.join(" or ")}?`, names);
     case "which_allergen":
-      return reply("Before I pick anything: which food are you allergic to?", ["Peanuts", "Dairy", "Gluten", "Shellfish"]);
+      return askWhichAllergen(parsed);
+    case "wish_or_avoid": {
+      const food = parsed.unclearFood === "nonveg" ? "meat" : parsed.unclearFood;
+      return reply(`Do you want ${food}, or should I leave ${food} out?`, [`I want ${food}`, `No ${food}`]);
+    }
   }
+}
+
+function askWhichAllergen({ allergyDoubt }: Parsed): Reply {
+  const unlisted = allergyDoubt?.unlisted;
+  if (!unlisted) return reply("Before I pick anything: which food are you allergic to?", ["Peanuts", "Dairy", "Gluten", "Shellfish", "No food allergy"]);
+  return reply(
+    `The menus do not list ${unlisted}, so I cannot check for it. They list peanut, tree nut, dairy, gluten, soy, egg and shellfish. ` +
+      `Is it one of these? If not, say "go on" and please ask the restaurant about ${unlisted}.`,
+    ["Go on", "Peanuts", "Dairy", "Gluten"],
+  );
 }
