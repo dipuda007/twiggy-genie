@@ -24,6 +24,8 @@ export class ToolGate {
   private readonly seen = new Map<string, DishView>();
   private readonly added = new Set<string>();
   private readonly updated = new Set<string>();
+  /** "10 paneer biryanis" is ten portions, whatever number a model sends. Null when the user gave none. */
+  portions: number | null = null;
   /** "Swap the paneer for something else" means no other paneer dish either. */
   unwanted: string[] = [];
   /** Rules nobody stated in words that code understood. The model passed them on, and the server now keeps them. */
@@ -43,6 +45,7 @@ export class ToolGate {
   async call<T extends Exclude<ToolName, "place_order">>(tool: T, args: Args = {}): Promise<ToolResult<ToolOutputs[T]>> {
     const { stated } = this.state;
     const limited = withStatedLimits(tool, args, stated);
+    if (tool === "add_to_cart" && this.portions !== null) limited.quantity = this.portions;
     const refusal = refuseChange(tool, limited, { stated, cart: this.cart, seen: this.seen, added: this.added, updated: this.updated, unwanted: this.unwanted });
     if (refusal) return this.recordRefusal(tool, limited, refusal);
     const result = await this.run(tool, limited);

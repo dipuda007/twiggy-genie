@@ -13,7 +13,7 @@ describe("limits the model cannot forget", () => {
   it("adds stated limits to its calls and previews even when it does not", async () => {
     const requests = fakeModel([
       { calls: [{ name: "search_restaurants", args: { query: "dosa", max_price: 900, diet: null } }] },
-      { text: "Here is a dosa." },
+      { text: "Which dosa would you like?" },
     ]);
     const chat = await startChat({ city: "Bengaluru" }, [provider("one")]);
     const turn = await chat.say("a dosa under 300, no peanuts");
@@ -61,6 +61,13 @@ describe("what the model may do", () => {
     expect(requests.map((r) => r.body).join()).not.toContain(turn.state.pending!.confirmation_id);
     expect(turn.text).not.toContain("has been placed");
     expect(turn.text).toContain("Reply yes to order");
+  });
+
+  it.each([["10 paneer biryani", 10], ["paneer biryani for two", 2], ["paneer biryani", 3]])("cannot change the number that the user named: %s", async (message, expected) => {
+    fakeModel([{ calls: [{ name: "add_to_cart", args: { dish_id: PANEER_BIRYANI, quantity: 3 } }] }]);
+    const chat = await startChat({ city: "Mumbai" }, [provider("one")]);
+    await chat.say(message);
+    expect((await chat.cart()).items).toMatchObject([{ dish_id: PANEER_BIRYANI, quantity: expected }]);
   });
 
   it("adds a dish once, however often it asks", async () => {
@@ -111,6 +118,29 @@ describe("rules that only the model noticed", () => {
     await chat.say("two mysore masala dosa");
     expect((await chat.cart()).items).toMatchObject([{ quantity: 2 }]);
   });
+});
+
+it.each([
+  ["", "You asked for paneer biryani. This is the closest I found.\n\n**"],
+  ["There is no paneer biryani in Pune, so I picked this.", "There is no paneer biryani in Pune, so I picked this.\n\n**"],
+])("does not replace a dish silently when the model says: %j", async (text, expected) => {
+  const search = { calls: [{ name: "search_restaurants", args: { query: "paneer biryani", cuisine: "Biryani" } }] };
+  const requests = fakeModel([search, { text: "Hm?" }]);
+  const chat = await startChat({ diet: "veg", city: "Pune" }, [provider("one")]);
+  await chat.say("paneer biryani");
+  const { messages } = JSON.parse(requests[1]!.body) as { messages: Array<{ content: string }> };
+  const [dish] = (JSON.parse(messages.at(-1)!.content) as { alternatives: Array<{ dish_id: string }> }).alternatives;
+  fakeModel([search, adds(dish!.dish_id), { text }]);
+  expect((await chat.say("paneer biryani")).text.startsWith(expected)).toBe(true);
+});
+
+it("finishes a clear order that the model gave up on", async () => {
+  fakeModel([{ text: "No restaurant serves paneer biryani." }]);
+  const chat = await startChat({ diet: "veg", city: "Pune" }, [provider("one")]);
+  const turn = await chat.say("10 paneer biryani");
+  expect(turn.engine).toBe("rules");
+  expect((await chat.cart()).items).toMatchObject([{ quantity: 10 }]);
+  expect(turn.text).toContain("this is the closest match");
 });
 
 describe("a swap", () => {

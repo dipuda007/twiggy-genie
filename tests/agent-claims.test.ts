@@ -29,6 +29,10 @@ describe("sentences of a model that code knows to be false", () => {
     expect(mayBeSaid(sentence, nothingDone)).toBe(false);
   });
 
+  it.each(["Paneer biryani is not available, so I have added Kadai Paneer instead.", "Dosa nahi mila, isliye idli add kar diya."])("a no in another clause changes nothing: %s", (sentence) => {
+    expect(mayBeSaid(sentence, nothingDone)).toBe(false);
+  });
+
   it.each(["I have cancelled your order.", "Your refund has been started.", "Payment received!"])("only code could do that: %s", (sentence) => {
     expect(mayBeSaid(sentence, { ...dosaAdded, orderLookedUp: true })).toBe(false);
   });
@@ -60,6 +64,10 @@ describe("sentences that are fine", () => {
     "The Masala Dosa costs ₹341.",
     "Something under ₹99?",
     "You ordered it last week.",
+    "There is no paneer biryani in Pune.",
+    "I couldn't find paneer biryani near you.",
+    "No restaurant serves paneer biryani.",
+    "Paneer biryani yahan nahi mili.",
   ])("%s", (sentence) => {
     expect(mayBeSaid(sentence, dosaAdded)).toBe(true);
   });
@@ -77,6 +85,15 @@ it.each([
   ["That is not available. The soy chaap is nice.", false],
 ])("explains a rule: %s %s", (reply, expected) => {
   expect(explainsARule(reply)).toBe(expected);
+});
+
+it.each([
+  "There is no peanut in the vada pav.",
+  "We don't have paneer biryani, but the vada pav is nice.",
+  "Isme moongfali nahi hai, vada pav le lo.",
+  "Vada pav mein moongfali nahi mili.",
+])("a denial does not excuse another dish: %s", (sentence) => {
+  expect(mayBeSaid(sentence, nothingDone)).toBe(false);
 });
 
 it("drops one sentence out of a stream and keeps the others", () => {

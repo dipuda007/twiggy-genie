@@ -56,9 +56,19 @@ describe("search", () => {
 
   it("says when a city has no restaurant of that kind", async () => {
     const { db, userId } = await newUser({ city: "Hyderabad" });
-    expect((await searchRestaurants(db, userId, { cuisine: "Chinese" })).notes.join()).toContain("No restaurant in Hyderabad serves Chinese food");
+    const chinese = await searchRestaurants(db, userId, { cuisine: "Chinese" });
+    expect(chinese.notes.join()).toContain("No restaurant in Hyderabad serves Chinese food.");
+    expect(chinese.alternatives).toEqual([]);
     const tooCheap = await searchRestaurants(db, userId, { cuisine: "Biryani", max_price: 1 });
     expect(tooCheap.notes.join()).not.toContain("No restaurant in");
+  });
+
+  it("offers another paneer dish when a city has no biryani", async () => {
+    const { db, userId } = await newUser({ diet: "veg", city: "Pune" });
+    const { alternatives, notes } = await searchRestaurants(db, userId, { query: "paneer biryani", cuisine: "Biryani" });
+    expect(notes.join()).toContain("listed in alternatives");
+    expect(alternatives.length).toBeGreaterThan(0);
+    for (const dish of alternatives) expect(dish.name).toMatch(/paneer/i);
   });
 
   it("offers a meal for a blocked meal, and no alternatives when something matches", async () => {

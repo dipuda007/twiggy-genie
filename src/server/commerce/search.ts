@@ -45,14 +45,14 @@ function sortCandidates(list: Candidate[], sortBy: SearchInput["sort_by"]): Cand
 }
 
 /**
- * The rules forbid every match, so this lists the nearest dishes they allow: first those that share
- * a word with the request, then the same cuisine, then the best rated. A dessert only replaces a
- * dessert, and whoever asked for a vegetarian dish is not offered crab.
+ * What to offer when the rules forbid every match: first the dishes that share a word with the
+ * request, then the same cuisine, then the best rated. A dessert only replaces a dessert, and
+ * whoever asked for a vegetarian dish is not offered crab.
  */
 function nearestAllowed(open: Candidate[], blocked: Candidate[]): SearchOutput["alternatives"] {
   const cuisines = new Set(blocked.map((c) => c.restaurant.cuisine));
   const isNear = (c: Candidate) => Number(cuisines.has(c.restaurant.cuisine));
-  const wantedVeg = blocked.every((c) => c.dish.vegType === "veg");
+  const wantedVeg = blocked.length > 0 && blocked.every((c) => c.dish.vegType === "veg");
   const fitting = open.filter((c) => (isNear(c) || c.restaurant.cuisine !== "Desserts") && (!wantedVeg || c.dish.vegType === "veg"));
   const names = new Set<string>();
   return sortCandidates(fitting, "best_match")
@@ -145,11 +145,15 @@ export async function searchRestaurants(db: Db, userId: string, given: SearchInp
   }
 
   if (closed.size > 0) notes.push(`Closed right now and not taking orders: ${[...closed.values()].slice(0, 3).join(", ")}.`);
-  const allBlocked = byRestaurant.size === 0 && blocked.size > 0;
-  if (allBlocked) {
+  let alternatives: SearchOutput["alternatives"] = [];
+  if (byRestaurant.size === 0 && blocked.size > 0) {
+    alternatives = nearestAllowed(allowed, candidates);
     notes.push("Every match breaks the diet or allergen rules. Explain why and offer one of the alternatives.");
   } else if (cuisine && candidates.length === 0 && !(await cuisinesIn(db, profile.city)).includes(cuisine)) {
-    notes.push(`No restaurant in ${profile.city} serves ${input.cuisine} food. Say so and offer something else.`);
+    // "Paneer biryani" without a biryani place can still be another paneer dish. Plain "Chinese" is a question for the user.
+    alternatives = query.length > 0 ? nearestAllowed(allowed.filter((c) => c.match > 0), []) : [];
+    notes.push(`No restaurant in ${profile.city} serves ${input.cuisine} food.`);
+    if (alternatives.length > 0) notes.push("The closest dishes are listed in alternatives.");
   } else if (byRestaurant.size === 0 && closed.size === 0) {
     notes.push("Nothing matches. query looks for dish, cuisine and restaurant names; use the other arguments for price, spice, time and diet.");
   }
@@ -163,7 +167,7 @@ export async function searchRestaurants(db: Db, userId: string, given: SearchInp
     })),
     total_restaurants: byRestaurant.size,
     blocked_matches: [...blocked.values()],
-    alternatives: allBlocked ? nearestAllowed(allowed, candidates) : [],
+    alternatives,
     name_suggestions: suggestions,
     notes,
   };

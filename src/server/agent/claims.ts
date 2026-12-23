@@ -47,7 +47,16 @@ const ADDRESS = /\bdeliver\w*\b[^.!?]*\b(?:to|at)\b[^.!?]*\d/i;
 
 /** A sentence that says why a dish is left out may name it. */
 const EXPLAINS_REFUSAL =
-  /\bcontains?\b(?! no\b)|\bhas (?:peanuts?|nuts?|tree nuts?|dairy|milk|gluten|soy|eggs?|shellfish|fish)\b|\b(?:cannot|can't|without|avoid\w*|allerg\w*|not (?:available|allowed|suitable|fit)|isn't|breaks?|non-veg\w*|closed)\b/i;
+  /\bcontains?\b(?! no\b)|\bhas (?:peanuts?|nuts?|tree nuts?|dairy|milk|gluten|soy|eggs?|shellfish|fish)\b|\b(?:cannot|can't|avoid|allerg\w*|not (?:available|allowed|suitable|fit)|isn't|breaks?|non-veg\w*|closed)\b/i;
+
+/**
+ * "There is no paneer biryani in Pune" may name the dish that is missing. Only the words next to the
+ * denial are excused: "there is no peanut in the vada pav" still recommends the vada pav.
+ */
+const MISSING_DISH = [
+  /\b(?:there (?:is|are) no|found no|(?:do not|don't) have|(?:could not|couldn't|did not|didn't) find|no restaurants?(?: here| near you| in \w+)? (?:serves?|has|have|offers?))(?: any| an?)?(?: (?!(?:in|at|from|with|but|so|and|or|near)\b)[\w-]+){1,4}/gi,
+  /(?:\b(?!(?:mein|me|main)\b)[\w-]+ ){1,3}(?:(?:yahan|yaha|abhi) )?nahi mil[aie]\b/gi,
+];
 
 const DIET = /\b(?:non-?)?veg(?:an|etarian)?\b|\bjain\b|\beggs?\b/i;
 
@@ -65,7 +74,10 @@ export type Facts = {
 function claims(sentence: string, patterns: RegExp[]): boolean {
   return patterns.some((pattern) => {
     const claim = pattern.exec(sentence);
-    return claim !== null && !NOT_YET.test(sentence.slice(0, claim.index + claim[0].length));
+    if (!claim) return false;
+    // In "it is not available, so I added a dosa", the "not" belongs to another clause.
+    const clause = sentence.slice(0, claim.index + claim[0].length).split(/\b(?:so|but|isliye|lekin)\b/i).at(-1)!;
+    return !NOT_YET.test(clause);
   });
 }
 
@@ -82,7 +94,8 @@ export function mayBeSaid(written: string, facts: Facts): boolean {
   if (SAFETY_CLAIM.test(sentence) || AS_THE_USER.test(sentence) || ADDRESS.test(sentence)) return false;
   // "Something around ₹300?" is a question, not a price.
   if (!sentence.trim().endsWith("?") && !amountsIn(sentence).every((amount) => facts.isKnownAmount(amount))) return false;
-  return EXPLAINS_REFUSAL.test(sentence) || dishesNamedIn(sentence).every((name) => facts.isOnOffer(name));
+  const offered = MISSING_DISH.reduce((rest, denial) => rest.replace(denial, ""), sentence);
+  return EXPLAINS_REFUSAL.test(sentence) || dishesNamedIn(offered).every((name) => facts.isOnOffer(name));
 }
 
 /** True when a sentence refuses something and names the allergen or the diet behind that. */

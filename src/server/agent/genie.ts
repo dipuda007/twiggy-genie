@@ -6,6 +6,7 @@ import type { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import type { CartView } from "../mcp/schemas";
 import { answerByCode } from "./by-code";
 import { acceptQuestion, confirmOrder, decline, showNewBill } from "./by-code/yes-no";
+import { isCalled } from "./cart-lines";
 import { removeForbidden } from "./cart-rules";
 import { explainsARule } from "./claims";
 import { EDITS, readMessage, settle } from "./context";
@@ -64,6 +65,8 @@ export async function runTurn(input: TurnInput): Promise<TurnResult> {
   const cart = gate.cart ?? viewed.data;
   const parsed = settle(read, state, cart);
   if (parsed.intent === "swap" && parsed.request.items.length === 0) gate.unwanted = parsed.targets;
+  const { items, quantity } = parsed.request;
+  if (parsed.intent === "order" && items.length <= 1) gate.portions = items[0]?.quantity ?? quantity;
   const decision = decideTurn({ parsed, state, cart, confirmationId, hasModel: llm.model !== null });
 
   writer.paragraph(removed ?? "");
@@ -128,8 +131,17 @@ export async function runTurn(input: TurnInput): Promise<TurnResult> {
     try {
       await runModel({ gate, client, llm, cart, parsed, decision, message, history, writer });
       const said = writer.text.slice(textBefore.length);
-      if (!changedCart(changesBefore) && !said) return null;
+      if (!changedCart(changesBefore)) {
+        // "We have no paneer biryani." is no answer to a clear order. The rules engine adds the closest dish.
+        const isDeadEnd = decision.kind === "act" && parsed.intent === "order" && parsed.request.items.length > 0 && !said.includes("?");
+        if (!said || isDeadEnd) return null;
+      }
+      const [wish] = parsed.request.items;
+      const isAsAsked = !wish || (gate.cart?.items ?? []).some((item) => isCalled(item.name, wish.words.join(" ")));
       if (gate.refusal && !explainsARule(said)) writer.paragraph(gate.refusal);
+      else if (!said && parsed.intent === "order" && !isAsAsked) {
+        writer.paragraph(`You asked for ${wish.words.join(" ")}. This is the closest I found.`);
+      }
       return llm.answeredBy;
     } catch (error) {
       if (!(error instanceof LlmUnavailable)) throw error;

@@ -131,7 +131,7 @@ export const searchOutput = z.object({
     .describe("Dishes that matched the words but break the user's diet or allergens"),
   alternatives: z
     .array(dishView.extend({ restaurant_id: z.string(), restaurant_name: z.string() }))
-    .describe("When every match is blocked: the closest dishes that this user can order"),
+    .describe("When every match is blocked, or the city has no such restaurant: the closest dishes that this user can order"),
   name_suggestions: z.array(z.string()).describe("Similar restaurant names when the requested one does not exist"),
   notes: z.array(z.string()),
 });
