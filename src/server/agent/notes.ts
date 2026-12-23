@@ -28,6 +28,12 @@ function newRuleNote({ stated }: Parsed, { applied_rules: known }: CartView): st
   return !diet && allergens.length === 0 ? null : describeNewRules(diet, allergens);
 }
 
+/** Somebody who mentions an allergy wants to hear that it counts, even when the profile has it. */
+function knownAllergyNote({ stated }: Parsed, { applied_rules: known }: CartView): string | null {
+  const again = stated.allergens.filter((allergen) => known.allergens.includes(allergen));
+  return again.length > 0 ? `I already leave out ${describeAllergens(again, "and")}.` : null;
+}
+
 function describeNewRules(diet: Stated["diet"], allergens: string[]): string {
   const rules = [...(diet ? [`pick only ${diet} food`] : []), ...(allergens.length > 0 ? [`leave out ${describeAllergens(allergens, "and")}`] : [])];
   const undo = allergens.length > 0 ? `I am not allergic to ${describeAllergens(allergens, "or")}` : `I am not ${diet}`;
@@ -73,6 +79,7 @@ const BEYOND: Record<Beyond, string> = {
 export function notesFor(parsed: Parsed, kept: Stated, cart: CartView): string {
   return [
     newRuleNote(parsed, cart),
+    knownAllergyNote(parsed, cart),
     profileRuleNote(parsed, cart),
     cannotCheckNote(parsed),
     keptLimitNote(parsed, kept),

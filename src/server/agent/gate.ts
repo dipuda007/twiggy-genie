@@ -24,8 +24,13 @@ export class ToolGate {
   private readonly seen = new Map<string, DishView>();
   private readonly added = new Set<string>();
   private readonly updated = new Set<string>();
+  /** "Swap the paneer for something else" means no other paneer dish either. */
+  unwanted: string[] = [];
   /** Rules nobody stated in words that code understood. The model passed them on, and the server now keeps them. */
   adopted: Stated = NOTHING_STATED;
+  /** Why the rules forbid all that the user asked for. Only the first search says that, later ones are ideas of the model. */
+  refusal: string | null = null;
+  private searches = 0;
   /** Read in this turn, so its status and dishes may be talked about. */
   private order: OrderView | null = null;
 
@@ -38,7 +43,7 @@ export class ToolGate {
   async call<T extends Exclude<ToolName, "place_order">>(tool: T, args: Args = {}): Promise<ToolResult<ToolOutputs[T]>> {
     const { stated } = this.state;
     const limited = withStatedLimits(tool, args, stated);
-    const refusal = refuseChange(tool, limited, { stated, cart: this.cart, seen: this.seen, added: this.added, updated: this.updated });
+    const refusal = refuseChange(tool, limited, { stated, cart: this.cart, seen: this.seen, added: this.added, updated: this.updated, unwanted: this.unwanted });
     if (refusal) return this.recordRefusal(tool, limited, refusal);
     const result = await this.run(tool, limited);
     if (!result.ok) {
@@ -155,7 +160,10 @@ export class ToolGate {
   private remember<T extends ToolName>(tool: T, data: ToolOutputs[T]): void {
     const got = { [tool]: data } as Partial<ToolOutputs>;
     const dishes = got.search_restaurants?.restaurants.flatMap((r) => r.matching_dishes) ?? got.get_menu?.dishes ?? [];
-    for (const dish of dishes) this.look(dish);
+    for (const dish of [...dishes, ...(got.search_restaurants?.alternatives ?? [])]) this.look(dish);
+    if (got.search_restaurants && this.searches++ === 0 && dishes.length === 0) {
+      this.refusal = got.search_restaurants.blocked_matches[0]?.reason ?? null;
+    }
 
     if (got.view_cart) this.cart = got.view_cart;
     if (got.share_cart) {

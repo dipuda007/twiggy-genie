@@ -4,6 +4,7 @@
  * returned, and a dish that the user must not have.
  */
 import type { TextSink } from "./llm";
+import { findAllergens } from "../domain/allergens";
 import { readDevanagari } from "./reader/devanagari";
 import { dishesNamedIn } from "./reader/vocabulary";
 
@@ -46,7 +47,9 @@ const ADDRESS = /\bdeliver\w*\b[^.!?]*\b(?:to|at)\b[^.!?]*\d/i;
 
 /** A sentence that says why a dish is left out may name it. */
 const EXPLAINS_REFUSAL =
-  /\bcontains?\b(?! no\b)|\bhas (?:peanuts?|nuts?|tree nuts?|dairy|milk|gluten|soy|eggs?|shellfish|fish)\b|\b(?:cannot|can't|avoid|allerg\w*|not (?:available|allowed|suitable|fit)|isn't|breaks?|non-veg\w*|closed)\b/i;
+  /\bcontains?\b(?! no\b)|\bhas (?:peanuts?|nuts?|tree nuts?|dairy|milk|gluten|soy|eggs?|shellfish|fish)\b|\b(?:cannot|can't|without|avoid\w*|allerg\w*|not (?:available|allowed|suitable|fit)|isn't|breaks?|non-veg\w*|closed)\b/i;
+
+const DIET = /\b(?:non-?)?veg(?:an|etarian)?\b|\bjain\b|\beggs?\b/i;
 
 export type Facts = {
   /** An order was looked up in this turn, so its status may be told. */
@@ -80,6 +83,13 @@ export function mayBeSaid(written: string, facts: Facts): boolean {
   // "Something around ₹300?" is a question, not a price.
   if (!sentence.trim().endsWith("?") && !amountsIn(sentence).every((amount) => facts.isKnownAmount(amount))) return false;
   return EXPLAINS_REFUSAL.test(sentence) || dishesNamedIn(sentence).every((name) => facts.isOnOffer(name));
+}
+
+/** True when a sentence refuses something and names the allergen or the diet behind that. */
+export function explainsARule(written: string): boolean {
+  return readDevanagari(written)
+    .split(/[.!?।\n]/)
+    .some((sentence) => EXPLAINS_REFUSAL.test(sentence) && (findAllergens(sentence).length > 0 || DIET.test(sentence)));
 }
 
 export class ClaimFilter implements TextSink {

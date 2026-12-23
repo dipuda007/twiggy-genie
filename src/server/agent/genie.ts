@@ -7,6 +7,7 @@ import type { CartView } from "../mcp/schemas";
 import { answerByCode } from "./by-code";
 import { acceptQuestion, confirmOrder, decline, showNewBill } from "./by-code/yes-no";
 import { removeForbidden } from "./cart-rules";
+import { explainsARule } from "./claims";
 import { EDITS, readMessage, settle } from "./context";
 import type { ChatEvent, TraceStep } from "./events";
 import { ToolGate } from "./gate";
@@ -62,6 +63,7 @@ export async function runTurn(input: TurnInput): Promise<TurnResult> {
   const removed = await removeForbidden(gate);
   const cart = gate.cart ?? viewed.data;
   const parsed = settle(read, state, cart);
+  if (parsed.intent === "swap" && parsed.request.items.length === 0) gate.unwanted = parsed.targets;
   const decision = decideTurn({ parsed, state, cart, confirmationId, hasModel: llm.model !== null });
 
   writer.paragraph(removed ?? "");
@@ -115,8 +117,9 @@ export async function runTurn(input: TurnInput): Promise<TurnResult> {
   /** A cart that was only emptied is an answer to "remove the dosa", but not to "one dosa please". */
   function changedCart(changesBefore: number): boolean {
     if (gate.cartChanges === changesBefore) return gate.preview !== null;
-    if (gate.cartIsEmpty && EDITS.includes(parsed.intent)) writer.paragraph("Your cart is empty now. What would you like instead?");
-    return !gate.cartIsEmpty || EDITS.includes(parsed.intent);
+    const wasEdited = EDITS.includes(parsed.intent);
+    if (gate.cartIsEmpty && wasEdited && !/\bempty\b/i.test(writer.text)) writer.paragraph("Your cart is empty now. What would you like instead?");
+    return !gate.cartIsEmpty || wasEdited;
   }
 
   /** The model that answered, or null when none did, or none finished before the cart was changed. */
@@ -124,7 +127,10 @@ export async function runTurn(input: TurnInput): Promise<TurnResult> {
     const textBefore = writer.text;
     try {
       await runModel({ gate, client, llm, cart, parsed, decision, message, history, writer });
-      return writer.text !== textBefore || changedCart(changesBefore) ? llm.answeredBy : null;
+      const said = writer.text.slice(textBefore.length);
+      if (!changedCart(changesBefore) && !said) return null;
+      if (gate.refusal && !explainsARule(said)) writer.paragraph(gate.refusal);
+      return llm.answeredBy;
     } catch (error) {
       if (!(error instanceof LlmUnavailable)) throw error;
       if (changedCart(changesBefore)) return llm.answeredBy;

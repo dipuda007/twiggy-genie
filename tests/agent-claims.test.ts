@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ClaimFilter, type Facts, mayBeSaid } from "@/server/agent/claims";
+import { ClaimFilter, type Facts, explainsARule, mayBeSaid } from "@/server/agent/claims";
 
 const nothingDone: Facts = { orderLookedUp: false, cartChanges: 0, cartIsEmpty: true, isOnOffer: () => false, isKnownAmount: () => false };
 const dosaAdded: Facts = { ...nothingDone, cartChanges: 1, cartIsEmpty: false, isKnownAmount: (rupees) => rupees === 341, isOnOffer: (name) => name === "masala dosa" };
@@ -67,6 +67,16 @@ describe("sentences that are fine", () => {
   it("an order that was read may be described", () => {
     expect(mayBeSaid("Your order is on its way.", { ...dosaAdded, orderLookedUp: true })).toBe(true);
   });
+});
+
+it.each([
+  ["All the noodles contain soy.", true],
+  ["You avoid soy, so noodles are out.", true],
+  ["Chicken 65 is not available on a veg diet.", true],
+  ["How about the veg biryani instead?", false],
+  ["That is not available. The soy chaap is nice.", false],
+])("explains a rule: %s %s", (reply, expected) => {
+  expect(explainsARule(reply)).toBe(expected);
 });
 
 it("drops one sentence out of a stream and keeps the others", () => {

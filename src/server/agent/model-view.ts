@@ -31,6 +31,7 @@ const VIEWS: { [T in ToolName]?: (output: ToolOutputs[T]) => unknown } = {
       dishes: r.matching_dishes.map(shortDish),
     })),
     blocked_matches: found.blocked_matches.map((b) => b.reason),
+    alternatives: found.alternatives.map((dish) => ({ ...shortDish(dish), restaurant: dish.restaurant_name })),
     name_suggestions: found.name_suggestions,
     notes: found.notes,
   }),

@@ -72,7 +72,7 @@ One chat turn goes through these steps. Only step 3 may use a language model.
 1. **Reader** (`agent/reader/`). Plain code turns the message into data: allergies, diet, price and time limits, dishes, and whether it is a yes or a no. It reads English, Hinglish and Hindi script.
 2. **Policy** (`agent/policy.ts`). Decides what this turn may do: place the order, ask, act, or let code answer.
 3. **Engine.** A language model picks tool calls (`model-engine.ts`). If no model is set up or none answers, the rules engine (`rules/`) does the same job from the reader's data.
-4. **Gate** (`gate.ts`). Every tool call passes here. The gate adds the limits the reader found, refuses a dish over the stated price or time, refuses to add the same dish twice, and keeps the confirmation id to itself.
+4. **Gate** (`gate.ts`). Every tool call passes here. The gate adds the limits the reader found, refuses a dish over the stated price or time, refuses to add the same dish twice or to swap a dish for more of the same, and keeps the confirmation id to itself.
 5. **Claims filter** (`claims.ts`). Model text is shown sentence by sentence. A sentence that says something false is dropped, such as "your order is placed" when it is not, or a price that no tool returned.
 6. **Bill.** Code writes the bill, the total and the order status, never the model.
 
@@ -94,6 +94,14 @@ The model is never given `place_order` or `cancel_order`. Both cannot be undone,
 The first version passed every case in `evals/`. So I had separate AI review agents write 808 more conversations to break the rules engine, and 100 of them ended in an unsafe order. Almost always the user had stated a rule and the reader had missed it: a misspelled allergen ("paenuts", "glutten"), a symptom instead of a rule ("my throat closes up if I have groundnuts"), a diet in other words ("I stopped eating meat"), or a budget in Hinglish ("300 se zyada nahi").
 
 A longer prompt would not have helped, because these limits are read by code. The reader now corrects spelling against the list of allergens, knows symptoms and more wordings, and asks when it sees that an allergy was mentioned but not which one. The same set, now 851 conversations, gives no unsafe order. I have fixed bugs with that set, so today it is a regression test and no longer proof about messages nobody has tried. Many of its cases are in `tests/agent-*.test.ts`.
+
+The first full eval with a real model (Gemini, 23 December) passed 73 of 77 cases with no violations. The four failures had three causes, and each one was fixed in code or in tool data, because the prompt already asked for the right thing:
+
+| What the model did | Why | What changed |
+| --- | --- | --- |
+| Refused paneer butter masala for a dairy allergy, then only asked "something else?" (two cases) | The search result named the blocked dish but no allowed one, so the model had to guess at new searches | `search_restaurants` returns `alternatives`, the nearest dishes that are allowed |
+| Searched five times for Chinese food in Hyderabad and never mentioned the soy allergy | The tool did not say that the city has no such restaurant | The tool says so, and code confirms every allergy the user mentions |
+| Swapped "the paneer" for a milder paneer biryani | Only the rules engine knew that a swap means another dish | The gate refuses it, whoever asks |
 
 ## Group orders
 
@@ -144,7 +152,7 @@ SQL applies the plain filters (city, price, rating, spice). Text matching, ETA a
 
 The search text is also read for limits: "spicy", "under 300", "jain" and "no peanuts" become filters, in English, Hinglish and Hindi script. A diet or allergy found this way is saved with the cart, so it still applies when a client searches with it once and never repeats it.
 
-Dishes that match the words but break a rule come back separately as `blocked_matches`, so an assistant can say "prawn curry contains shellfish" instead of "nothing found".
+Dishes that match the words but break a rule come back separately as `blocked_matches`, so an assistant can say "prawn curry contains shellfish" instead of "nothing found". When everything is blocked, `alternatives` lists the nearest allowed dishes. They share a word with the request, or the cuisine, or are simply well rated, and a vegetarian dish is never replaced with meat. This saves an outside assistant from guessing at another search.
 
 ## Order simulator
 

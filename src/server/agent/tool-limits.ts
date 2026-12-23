@@ -1,5 +1,6 @@
 /** What code adds to a tool call, and which calls it refuses, so a model cannot forget or break a limit. */
 import { addToCartInput, type CartView, type DishView, previewInput, searchInput } from "../mcp/schemas";
+import { isCalled } from "./cart-lines";
 import { type Stated, tighten } from "./state";
 import { type ToolName, rupees } from "./summaries";
 
@@ -50,10 +51,12 @@ type Turn = {
   /** Dishes added in this turn, and dishes whose amount was set in it. */
   added: Set<string>;
   updated: Set<string>;
+  /** What the user wants to swap for something else. */
+  unwanted: string[];
 };
 
 /** The server checks diet and allergens. Repeated changes, price and time are checked here. */
-export function refuseChange(tool: ToolName, args: Args, { stated, cart, seen, added, updated }: Turn): ToolError | null {
+export function refuseChange(tool: ToolName, args: Args, { stated, cart, seen, added, updated, unwanted }: Turn): ToolError | null {
   const id = String(args.dish_id);
   if (tool === "update_cart_item" && updated.has(id)) {
     return { code: "ALREADY_CHANGED", message: "Not changed again. The amount of this dish was just set." };
@@ -62,9 +65,11 @@ export function refuseChange(tool: ToolName, args: Args, { stated, cart, seen, a
   if (added.has(id)) {
     return { code: "ALREADY_ADDED", message: "Not added again. This dish was just added. Use update_cart_item to change how many." };
   }
+  const dish = seen.get(id);
+  const again = dish && unwanted.find((phrase) => isCalled(dish.name, phrase));
+  if (again) return { code: "SAME_DISH", message: `Not added. The user wants something other than ${again}. Pick another dish.` };
   const { maxTotal, maxEta } = stated;
   if (maxTotal === null && maxEta === null) return null;
-  const dish = seen.get(id);
   if (!dish) return { code: "LOOK_UP_FIRST", message: "Not added. Find this dish with search_restaurants or get_menu first." };
   if (maxEta !== null && dish.eta_minutes > maxEta) {
     return { code: "TOO_SLOW", message: `Not added. ${dish.name} takes ${dish.eta_minutes} minutes and the limit is ${maxEta}.` };

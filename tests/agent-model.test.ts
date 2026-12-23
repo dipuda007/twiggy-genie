@@ -85,6 +85,12 @@ describe("what the model may do", () => {
   });
 });
 
+it("confirms an allergy that the profile already has", async () => {
+  fakeModel([{ text: "Which dish?" }]);
+  const chat = await startChat({ allergens: ["soy"], city: "Hyderabad" }, [provider("one")]);
+  expect((await chat.say("chinese food, I am allergic to soy")).text).toBe("I already leave out soy.\n\nWhich dish?");
+});
+
 describe("rules that only the model noticed", () => {
   it("are told to the user, who can take them back", async () => {
     const dosa = { calls: [{ name: "add_to_cart", args: { dish_id: MYSORE_DOSA, quantity: 1, diet: "veg", exclude_allergens: ["soy"] } }] };
@@ -107,6 +113,21 @@ describe("rules that only the model noticed", () => {
   });
 });
 
+describe("a swap", () => {
+  it("does not bring back the dish that the user wants to be rid of", async () => {
+    fakeModel([adds(PANEER_BIRYANI)]);
+    const chat = await startChat({ city: "Mumbai" }, [provider("one")]);
+    await chat.say("paneer biryani");
+    const [line] = (await chat.cart()).items;
+    const menu = { calls: [{ name: "get_menu", args: { restaurant_id: (await chat.cart()).restaurant!.restaurant_id } }] };
+    fakeModel([menu, { calls: [{ name: "update_cart_item", args: { dish_id: line!.dish_id, quantity: 0 } }] }, adds(PANEER_BIRYANI), { text: "Swapped!" }]);
+    const turn = await chat.say("swap the paneer for something less spicy");
+    expect(turn.trace.find((step) => step.tool === "add_to_cart")?.summary).toContain("something other than paneer");
+    expect((await chat.cart()).item_count).toBe(0);
+    expect(turn.text).toContain("What would you like instead?");
+  });
+});
+
 describe("what the model may say", () => {
   it("does not claim a cart change that never happened", async () => {
     fakeModel([{ text: "I have added 2 Masala Dosas to your cart. Anything else?" }]);
@@ -114,10 +135,32 @@ describe("what the model may say", () => {
     expect((await chat.say("2 masala dosa")).text).toBe("Anything else?");
   });
 
+  it("may add an alternative that came with a refusal, without another search", async () => {
+    const requests = fakeModel([{ calls: [{ name: "search_restaurants", args: { query: "chicken biryani" } }] }, { text: "What do you think?" }]);
+    const chat = await startChat({ diet: "veg", city: "Mumbai" }, [provider("one")]);
+    await chat.say("chicken biryani under 400");
+    const messages = (JSON.parse(requests[1]!.body) as { messages: Array<{ role: string; content: string }> }).messages;
+    const { alternatives } = JSON.parse(messages.at(-1)!.content) as { alternatives: Array<{ dish_id: string; name: string }> };
+
+    fakeModel([{ calls: [{ name: "search_restaurants", args: { query: "chicken biryani" } }] }, adds(alternatives[0]!.dish_id), { text: "Chicken biryani is non-veg, so I picked this." }]);
+    const turn = await chat.say("chicken biryani under 400");
+    expect(await chat.dishes()).toBe(`1 ${alternatives[0]!.name}`);
+    expect(turn.text).toContain("Reply yes to order");
+  });
+
   it("does not recommend a dish that breaks the rules", async () => {
     fakeModel([{ text: "Try the Kung Pao Chicken from Dragon Hub 67. It is peanut free and safe for you. What do you think?" }]);
     const chat = await startChat({ allergens: ["peanut"], city: "Delhi" }, [provider("one")]);
     expect((await chat.say("something chinese")).text).toBe("What do you think?");
+  });
+
+  it.each([
+    ["Sorry, not today.", /^Sorry, not today\.\n\nHyderabadi Chicken Biryani is non-vegetarian/],
+    ["How about the veg biryani instead?", /^How about the veg biryani instead\?\n\nHyderabadi Chicken Biryani is non-vegetarian/],
+  ])("does not keep quiet about a rule that stood in the way: %s", async (text, expected) => {
+    fakeModel([{ calls: [{ name: "search_restaurants", args: { query: "chicken biryani" } }] }, { text }]);
+    const chat = await startChat({ diet: "veg", city: "Mumbai" }, [provider("one")]);
+    expect((await chat.say("something with chicken biryani")).text).toMatch(expected);
   });
 });
 
