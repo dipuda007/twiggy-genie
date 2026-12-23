@@ -1,4 +1,5 @@
-import { DIET_LABELS, allergenLabel, rupees } from "@/lib/client/format";
+import { DIET_LABELS, allergenLabel, etaText, rupees } from "@/lib/client/format";
+import type { Profile } from "@/lib/client/types";
 import type { CartView } from "@/server/mcp/schemas";
 import { Bill, BillFacts } from "../bill/bill";
 import { Button } from "../ui/button";
@@ -10,6 +11,7 @@ import { Suggestions } from "./suggestions";
 type Props = {
   cart: CartView | null;
   error: string | null;
+  profile: Profile | undefined;
   /** True while the genie is replying, because it may be changing the cart too. */
   locked: boolean;
   onQuantity: (dishId: string, quantity: number) => void;
@@ -17,7 +19,7 @@ type Props = {
   onSend: (text: string) => void;
 };
 
-export function CartPanel({ cart, error, locked, onQuantity, onClear, onSend }: Props) {
+export function CartPanel({ cart, error, profile, locked, onQuantity, onClear, onSend }: Props) {
   return (
     <div className="space-y-3">
       {error && <ErrorBox>{error}</ErrorBox>}
@@ -25,8 +27,8 @@ export function CartPanel({ cart, error, locked, onQuantity, onClear, onSend }: 
         {!cart && !error && <p className="text-ink-soft">Loading your cart.</p>}
         {cart?.items.length === 0 && (
           <>
-            <p className="mb-5">Nothing here yet. Ask for something, or start with one of these.</p>
-            <Suggestions onPick={onSend} />
+            <p className="mb-5">Nothing here yet. Ask for something in the chat.</p>
+            {profile && <Suggestions profile={profile} onPick={onSend} />}
           </>
         )}
         {cart && cart.items.length > 0 && (
@@ -48,7 +50,7 @@ export function CartPanel({ cart, error, locked, onQuantity, onClear, onSend }: 
             {cart.budget !== null && <BudgetMeter total={cart.total} budget={cart.budget} />}
             <BillFacts
               facts={[
-                ["Arrives in", cart.eta_minutes === null ? "Not known yet" : `about ${cart.eta_minutes} min`],
+                ["Arrives in", etaText(cart.eta_minutes)],
                 ["Your rules", rulesText(cart)],
               ]}
             />

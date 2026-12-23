@@ -1,71 +1,35 @@
 /**
- * The chat as a list of entries in the order they are shown. Every change goes through
- * this reducer, so the screen is always a function of the events received so far.
+ * Every change to the chat goes through this reducer, so the screen is always a function
+ * of the events received so far.
  */
-import type { ChatEvent, ChatMessage, PendingConfirmation, TraceStep } from "@/server/agent/events";
-import type { CartView, OrderView } from "@/server/mcp/schemas";
+import type { ChatEvent, ChatMessage, PendingConfirmation } from "@/server/agent/events";
+import type { OrderView } from "@/server/mcp/schemas";
+import {
+  type ChatAction,
+  type ChatState,
+  type Entry,
+  type MessageEntry,
+  type NoteEntry,
+  type Snapshot,
+  initialChat,
+} from "./chat-state";
 import { statusSentence } from "./format";
 import type { ChatHistory } from "./types";
 
-export type MessageEntry = {
-  kind: "message";
-  id: string;
-  role: "user" | "assistant";
-  content: string;
-  trace: TraceStep[];
-};
-
-/** What the user is asked to pay for. The address is only known when the preview came in this visit. */
-type BillContent = { cart: CartView; address: string | null };
-export type ConfirmEntry = { kind: "confirm"; id: string; pending: PendingConfirmation; bill: BillContent };
-
-type OrderEntry = { kind: "order"; id: string; order: OrderView };
-type NoteEntry = { kind: "note"; id: string; text: string };
-type ErrorEntry = { kind: "error"; id: "error"; code: string; text: string; retryText: string };
-
-export type Entry = MessageEntry | ConfirmEntry | OrderEntry | NoteEntry | ErrorEntry;
-
-export type ChatState = {
-  phase: "loading" | "ready" | "replying";
-  conversationId: string | null;
-  engine: string;
-  entries: Entry[];
-  pending: PendingConfirmation | null;
-  quickReplies: string[];
-  /** Counter for entries the server gives no id. */
-  nextId: number;
-};
-
-/** Everything the server knows, read after a page load or a cut-off reply. */
-export type Snapshot = { history: ChatHistory; activeOrders: OrderView[]; cart: CartView };
-
-type ChatAction =
-  | { type: "loaded"; snapshot: Snapshot }
-  | { type: "synced"; snapshot: Snapshot }
-  | { type: "sent"; text: string; isRetry: boolean }
-  | { type: "event"; event: ChatEvent }
-  | { type: "stopped" }
-  | { type: "failed"; code: string; text: string; retryText: string }
-  | { type: "order_changed"; order: OrderView }
-  | { type: "cart_edited" };
-
-export const initialChat: ChatState = {
-  phase: "loading",
-  conversationId: null,
-  engine: "",
-  entries: [],
-  pending: null,
-  quickReplies: [],
-  nextId: 1,
-};
+/** The last message, if the server has not saved a reply to it yet. */
+export function unansweredMessage({ messages }: ChatHistory): ChatMessage | null {
+  const last = messages.at(-1);
+  return last?.role === "user" ? last : null;
+}
 
 export function chatReducer(state: ChatState, action: ChatAction): ChatState {
   switch (action.type) {
     case "loaded": {
-      const { history } = action.snapshot;
+      const { me, history } = action.snapshot;
       const loaded: ChatState = {
         ...initialChat,
-        phase: "ready",
+        phase: unansweredMessage(history) ? "resuming" : "ready",
+        me,
         conversationId: history.conversation_id,
         engine: history.engine,
         entries: history.messages.map(toEntry),
@@ -77,7 +41,7 @@ export function chatReducer(state: ChatState, action: ChatAction): ChatState {
       if (state.phase === "replying") return state;
       return applySnapshot(state, action.snapshot);
     case "sent": {
-      const kept = state.entries.filter((entry) => entry.kind !== "error");
+      const kept = withoutError(state.entries);
       const next: ChatState = { ...state, phase: "replying", entries: kept, quickReplies: [] };
       if (action.isRetry) return next;
       const sent: MessageEntry = {
@@ -86,6 +50,7 @@ export function chatReducer(state: ChatState, action: ChatAction): ChatState {
         role: "user",
         content: action.text,
         trace: [],
+        engine: null,
       };
       return { ...next, entries: [...kept, sent], nextId: state.nextId + 1 };
     }
@@ -95,7 +60,7 @@ export function chatReducer(state: ChatState, action: ChatAction): ChatState {
       return addNote({ ...state, phase: "ready" }, "Stopped. Anything already done is still in your cart or orders.");
     case "failed": {
       const { code, text, retryText } = action;
-      const entries = state.entries.filter((entry) => !isEmptyReply(entry));
+      const entries = withoutError(state.entries).filter((entry) => !isEmptyReply(entry));
       return { ...state, phase: "ready", entries: [...entries, { kind: "error", id: "error", code, text, retryText }] };
     }
     case "order_changed": {
@@ -117,13 +82,16 @@ export function chatReducer(state: ChatState, action: ChatAction): ChatState {
 function applyEvent(state: ChatState, event: ChatEvent): ChatState {
   switch (event.type) {
     case "start": {
-      const reply: MessageEntry = { kind: "message", id: event.message_id, role: "assistant", content: "", trace: [] };
-      return {
-        ...state,
-        conversationId: event.conversation_id,
-        engine: event.engine,
-        entries: [...state.entries, reply],
+      // This event names the engine that will try. The one that answered comes with "done".
+      const reply: MessageEntry = {
+        kind: "message",
+        id: event.message_id,
+        role: "assistant",
+        content: "",
+        trace: [],
+        engine: null,
       };
+      return { ...state, conversationId: event.conversation_id, entries: [...state.entries, reply] };
     }
     case "tool_start":
       return editReply(state, (reply) => ({ ...reply, trace: [...reply.trace, event.step] }));
@@ -135,16 +103,15 @@ function applyEvent(state: ChatState, event: ChatEvent): ChatState {
     case "text":
       return editReply(state, (reply) => ({ ...reply, content: reply.content + event.delta }));
     case "preview":
-      return withPending(state, event.pending, { cart: event.preview.cart, address: event.preview.delivery_address });
+      return withPending(state, event.pending);
     case "order":
       return showOrder(state, event.order);
     case "done": {
-      const { content, trace } = event.message;
-      const replied = editReply(state, (reply) => ({ ...reply, content, trace }));
-      const ready: ChatState = { ...replied, phase: "ready", quickReplies: event.quick_replies };
-      // A second confirmation is for the same bill the user just said yes to.
-      const lastBill = state.entries.findLast((entry) => entry.kind === "confirm")?.bill;
-      return withPending(ready, event.pending_confirmation, lastBill);
+      const { message, pending_confirmation: pending } = event;
+      const replied = editReply(state, () => toEntry(message));
+      // A "Yes" chip would sit where the last one was, and a double tap would then confirm twice.
+      const quickReplies = pending?.step === 2 ? [] : event.quick_replies;
+      return withPending({ ...replied, phase: "ready", quickReplies }, pending);
     }
     // The cart panel owns the cart, and useChat turns an error event into "failed".
     case "cart":
@@ -153,20 +120,23 @@ function applyEvent(state: ChatState, event: ChatEvent): ChatState {
   }
 }
 
-function applySnapshot(state: ChatState, { history, activeOrders, cart }: Snapshot): ChatState {
+function applySnapshot(state: ChatState, { history, activeOrders }: Snapshot): ChatState {
   const shown = new Set(state.entries.map((entry) => entry.id));
   // The API lists the newest order first; in a chat the newest belongs at the end.
   const missing = activeOrders.filter((order) => !shown.has(order.order_id)).toReversed();
-  // A bill is only pending while the cart is unchanged, so the cart shows what is on it.
-  return withPending(missing.reduce(showOrder, state), history.pending_confirmation, { cart, address: null });
+  return withPending(missing.reduce(showOrder, state), history.pending_confirmation);
 }
 
-function toEntry(message: ChatMessage): MessageEntry {
-  return { kind: "message", id: message.id, role: message.role, content: message.content, trace: message.trace };
+function toEntry({ id, role, content, trace, engine }: ChatMessage): MessageEntry {
+  return { kind: "message", id, role, content, trace, engine };
 }
 
 function isEmptyReply(entry: Entry): boolean {
   return entry.kind === "message" && entry.role === "assistant" && !entry.content && entry.trace.length === 0;
+}
+
+function withoutError(entries: Entry[]): Entry[] {
+  return entries.filter((entry) => entry.kind !== "error");
 }
 
 function addNote(state: ChatState, text: string): ChatState {
@@ -188,10 +158,15 @@ function showOrder(state: ChatState, order: OrderView): ChatState {
 }
 
 /** Makes `pending` the only bill that can be confirmed, and shows its card if it is not there yet. */
-function withPending(state: ChatState, pending: PendingConfirmation | null, bill?: BillContent): ChatState {
-  const next = { ...state, pending };
-  if (!pending || !bill) return next;
+function withPending(state: ChatState, pending: PendingConfirmation | null): ChatState {
+  if (!pending) return { ...state, pending: null };
   const id = pending.confirmation_id;
-  if (state.entries.some((entry) => entry.kind === "confirm" && entry.id === id)) return next;
-  return { ...next, entries: [...state.entries, { kind: "confirm", id, pending, bill }] };
+  const old = state.pending?.confirmation_id;
+  const entries = state.entries.map((entry) =>
+    entry.kind === "confirm" && entry.id === old && old !== id ? { ...entry, replaced: true } : entry,
+  );
+  if (!entries.some((entry) => entry.kind === "confirm" && entry.id === id)) {
+    entries.push({ kind: "confirm", id, pending, replaced: false });
+  }
+  return { ...state, pending, entries };
 }

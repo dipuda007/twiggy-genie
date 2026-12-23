@@ -1,26 +1,34 @@
 import type { ChatEvent } from "@/server/agent/events";
 
-/** An error the server explained as `{ error: { code, message } }`. */
+/** Which input the server did not accept, and why, in words for the user. */
+export type FieldProblem = { field: string; reason: string };
+
+/** An error the server explained as `{ error: { code, message, details } }`. */
 export class ApiError extends Error {
   constructor(
     readonly code: string,
     message: string,
+    readonly problem: FieldProblem | null = null,
   ) {
     super(message);
   }
 }
 
 export function errorText(error: unknown): string {
-  if (error instanceof ApiError) return error.message;
+  // The message starts with the field's name in code, so the plain reason reads better.
+  if (error instanceof ApiError) return error.problem?.reason ?? error.message;
   return "The connection to the server was lost. Check your internet and try again.";
 }
 
 async function toApiError(response: Response): Promise<ApiError> {
   // A proxy or a crash can answer with something that is not JSON.
   const body = await response.json().catch(() => null);
+  const { field, reason } = body?.error?.details ?? {};
   return new ApiError(
     body?.error?.code ?? "INTERNAL",
     body?.error?.message ?? "Something went wrong on our side. Please try again.",
+    // A problem inside a list is reported as "allergens.2". The form has one field for the list.
+    field && reason ? { field: String(field).split(".")[0]!, reason: String(reason) } : null,
   );
 }
 
@@ -34,16 +42,22 @@ export async function api<T>(path: string, method = "GET", body?: unknown): Prom
   return response.json() as Promise<T>;
 }
 
+type OutgoingMessage = {
+  message: string;
+  conversationId: string | null;
+  /** The bill on this page. The server orders only that one, so a yes never buys what was not shown. */
+  confirmationId: string | null;
+};
+
 /** Sends one chat message and yields the reply event by event. */
 export async function* streamChat(
-  message: string,
-  conversationId: string | null,
+  { message, conversationId, confirmationId }: OutgoingMessage,
   signal: AbortSignal,
 ): AsyncGenerator<ChatEvent> {
   const response = await fetch("/api/chat", {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ message, conversation_id: conversationId ?? undefined }),
+    body: JSON.stringify({ message, conversation_id: conversationId ?? undefined, confirmation_id: confirmationId }),
     signal,
   });
   if (!response.ok || !response.body) throw await toApiError(response);

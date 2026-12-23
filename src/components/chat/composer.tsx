@@ -1,7 +1,7 @@
 "use client";
 
 import { type ReactNode, type Ref, useState } from "react";
-import type { ChatState } from "@/lib/client/chat-reducer";
+import type { ChatState } from "@/lib/client/chat-state";
 import { type VoiceLanguage, useSpeechInput } from "@/lib/client/use-voice";
 import { Icon } from "../ui/icons";
 import { MicControls } from "./voice-controls";
@@ -44,6 +44,8 @@ export function Composer({ inputRef, placeholder, phase, onSend, onStop, childre
     >
       <textarea
         ref={inputRef}
+        // The target of the "Skip to message" link.
+        id="message"
         rows={1}
         aria-label="Message"
         placeholder={speech.listening ? "Listening" : placeholder}

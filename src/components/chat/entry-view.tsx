@@ -1,4 +1,5 @@
-import type { Entry, MessageEntry } from "@/lib/client/chat-reducer";
+import type { Entry, MessageEntry } from "@/lib/client/chat-state";
+import { engineName } from "@/lib/client/format";
 import type { OrderView } from "@/server/mcp/schemas";
 import { OrderCard } from "../order/order-card";
 import { Button, ButtonLink } from "../ui/button";
@@ -70,6 +71,9 @@ function Reply({ entry }: { entry: MessageEntry }) {
     <div>
       {entry.trace.length > 0 && <ToolTrace steps={entry.trace} />}
       <Markdown text={entry.content} />
+      {entry.content && entry.engine && (
+        <p className="mt-1.5 text-sm text-ink-soft">Answered by {engineName(entry.engine)}</p>
+      )}
     </div>
   );
 }

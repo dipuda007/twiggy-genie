@@ -15,6 +15,16 @@ export function shortDate(iso: string): string {
   return new Date(iso).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
 }
 
+/** The server gives no time when the restaurant is in another city than the address. */
+export function etaText(minutes: number | null): string {
+  return minutes === null ? "Does not deliver to your address" : `about ${minutes} min`;
+}
+
+/** Names what writes a reply: a language model, or the rules built into the app. */
+export function engineName(engine: string): string {
+  return engine === "rules" ? "built-in rules" : engine;
+}
+
 export const DIET_LABELS: Record<Diet, string> = {
   veg: "Vegetarian",
   jain: "Jain",

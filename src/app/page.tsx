@@ -4,8 +4,7 @@ import { SiteHeader } from "@/components/site-header";
 import { currentUser } from "./(pages)/current-user";
 
 export default async function HomePage() {
-  const user = await currentUser();
-  if (!user) {
+  if (!(await currentUser())) {
     return (
       <>
         <SiteHeader signedIn={false} />
@@ -15,8 +14,12 @@ export default async function HomePage() {
   }
   return (
     <div className="flex h-dvh flex-col">
+      {/* Visible only when it has keyboard focus. Saves tabbing through the header and every tool call. */}
+      <a href="#message" className="sr-only focus:not-sr-only focus:absolute focus:z-10 focus:bg-paper focus:p-3">
+        Skip to message
+      </a>
       <SiteHeader signedIn />
-      <GenieApp firstName={user.name.split(" ")[0] ?? user.name} />
+      <GenieApp />
     </div>
   );
 }

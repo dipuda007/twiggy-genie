@@ -7,7 +7,8 @@ import type { Profile } from "@/lib/client/types";
 import { KNOWN_ALLERGENS } from "@/server/domain/allergens";
 import { AREAS, CITIES, type City } from "@/server/domain/cities";
 import type { Diet } from "@/server/domain/guards";
-import { SelectField, TextField } from "../ui/field";
+import { FieldProblem, SelectField, TextField } from "../ui/field";
+import { useFieldProblem } from "../ui/form";
 import { Icon } from "../ui/icons";
 import { Section } from "../ui/section";
 
@@ -20,7 +21,8 @@ const DIET_HINTS: Array<[Diet, string]> = [
 
 /** Address and food rules, shared by sign up and profile. Values are read from the form on submit. */
 export function ProfileFields({ initial }: { initial?: Profile }) {
-  const [city, setCity] = useState<City>((initial?.city as City | undefined) ?? CITIES[0]);
+  const [city, setCity] = useState<City>(initial?.city ?? CITIES[0]);
+  const dietProblem = useFieldProblem("diet");
 
   return (
     <>
@@ -72,6 +74,7 @@ export function ProfileFields({ initial }: { initial?: Profile }) {
               </span>
             </label>
           ))}
+          <FieldProblem text={dietProblem} />
         </fieldset>
         <fieldset>
           <legend className="mb-2 font-semibold">Allergens to avoid</legend>
@@ -83,7 +86,8 @@ export function ProfileFields({ initial }: { initial?: Profile }) {
         </fieldset>
         <TextField
           label="Other allergens"
-          name="other_allergens"
+          // The same name as the chips, because the server knows only one list.
+          name="allergens"
           hint="Separate with commas. If our menus have no data on one, we warn you but cannot check it."
           defaultValue={initial && otherAllergens(initial.allergens)}
         />

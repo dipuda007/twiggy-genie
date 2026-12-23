@@ -75,10 +75,14 @@ export function ConnectPanel() {
           {created ? "Your new token is already filled in below." : "Replace YOUR_TOKEN with a token from above."} The server
           address is <code className="font-semibold wrap-anywhere">{url}</code>
         </p>
-        {mcpGuides(url, created?.token ?? "YOUR_TOKEN").map(({ client, where, code }) => (
+        {mcpGuides(url, created?.token ?? "YOUR_TOKEN").map(({ client, steps, code }) => (
           <div key={client}>
             <h3 className="text-lg font-semibold">{client}</h3>
-            <p className="mb-2 text-ink-soft">{where}</p>
+            <ol className="mt-1 mb-3 list-decimal space-y-1 pl-5">
+              {steps.map((step) => (
+                <li key={step}>{step}</li>
+              ))}
+            </ol>
             <CopyBlock label={`${client} setup`} text={code} />
           </div>
         ))}

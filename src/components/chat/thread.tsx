@@ -1,7 +1,7 @@
 "use client";
 
 import { type ReactNode, useEffect } from "react";
-import type { ChatState } from "@/lib/client/chat-reducer";
+import type { ChatState } from "@/lib/client/chat-state";
 import { useStickToBottom } from "@/lib/client/use-stick-to-bottom";
 import { Icon } from "../ui/icons";
 import { type EntryActions, EntryView } from "./entry-view";
@@ -30,7 +30,7 @@ export function Thread({ state, welcome, ...actions }: Props) {
           aria-live="polite"
           aria-label="Conversation"
           // Busy holds back the announcement until the whole reply is there.
-          aria-busy={replying}
+          aria-busy={replying || state.phase === "resuming"}
           className="mx-auto max-w-3xl space-y-5 px-4 py-6"
         >
           {state.phase === "loading" && <p className="text-ink-soft">Loading your chat.</p>}
@@ -40,11 +40,12 @@ export function Thread({ state, welcome, ...actions }: Props) {
               key={entry.id}
               entry={entry}
               pendingId={state.pending?.confirmation_id}
-              replying={replying}
+              replying={state.phase !== "ready"}
               {...actions}
             />
           ))}
           {waitingForFirstWord && <p className="waiting text-ink-soft">The genie is thinking</p>}
+          {state.phase === "resuming" && <p className="waiting text-ink-soft">The genie is still writing this reply</p>}
         </div>
       </div>
       {away && (

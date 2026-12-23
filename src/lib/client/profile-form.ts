@@ -1,4 +1,5 @@
 import { KNOWN_ALLERGENS } from "@/server/domain/allergens";
+import type { City } from "@/server/domain/cities";
 import type { Diet } from "@/server/domain/guards";
 import type { Profile } from "./types";
 
@@ -12,12 +13,13 @@ export function otherAllergens(allergens: string[]): string {
 /** Reads the fields drawn by ProfileFields. The server validates them again. */
 export function readProfile(form: FormData): Profile {
   const text = (name: string) => String(form.get(name) ?? "").trim();
-  const typed = text("other_allergens").split(",").map((word) => word.trim()).filter(Boolean);
+  // The chips and the text field share one name, and the text can hold several allergens.
+  const allergens = form.getAll("allergens").flatMap((value) => String(value).split(","));
   return {
     diet: text("diet") as Diet,
-    allergens: [...form.getAll("allergens").map(String), ...typed],
+    allergens: allergens.map((word) => word.trim()).filter(Boolean),
     budget: text("budget") ? Number(text("budget")) : null,
-    city: text("city"),
+    city: text("city") as City,
     area: text("area"),
     address_line: text("address_line"),
   };

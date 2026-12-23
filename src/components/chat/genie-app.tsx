@@ -14,7 +14,7 @@ import { ReadAloudToggle } from "./voice-controls";
 import { Welcome } from "./welcome";
 
 /** The signed-in app: chat in the main column, cart on the right or in a bottom sheet. */
-export function GenieApp({ firstName }: { firstName: string }) {
+export function GenieApp() {
   const cart = useCart(() => chat.cartEdited());
   const voice = useSpeechOutput();
   const chat = useChat({ onCart: cart.show, onOrder: cart.refresh, onReply: voice.speak });
@@ -22,15 +22,19 @@ export function GenieApp({ firstName }: { firstName: string }) {
   const [placeholder, setPlaceholder] = useState("What would you like to eat?");
   const { state } = chat;
 
-  function send(text: string) {
+  function send(text: string, isRetry = false) {
     setPlaceholder("Reply to the genie");
-    void chat.send(text);
+    void chat.send(text, isRetry);
+    // The button that was pressed disappears, and keyboard focus would be lost with it. Not on
+    // touch screens, where this would open the on-screen keyboard on top of the bill.
+    if (window.matchMedia("(pointer: fine)").matches) input.current?.focus();
   }
 
   const cartProps = {
     cart: cart.cart,
     error: cart.error,
-    locked: state.phase === "replying",
+    profile: state.me?.profile,
+    locked: state.phase !== "ready",
     onQuantity: cart.setQuantity,
     onClear: cart.clear,
   };
@@ -42,10 +46,10 @@ export function GenieApp({ firstName }: { firstName: string }) {
         <ChatBar engine={state.engine} canStart={state.phase === "ready"} onNew={chat.startNew} />
         <Thread
           state={state}
-          welcome={<Welcome name={firstName} onPick={send} />}
+          welcome={state.me && <Welcome me={state.me} onPick={send} />}
           onSend={send}
           onOrder={chat.orderChanged}
-          onRetry={(text) => (text ? chat.send(text, true) : chat.reload())}
+          onRetry={(text) => (text ? send(text, true) : void chat.reload())}
           onChangeOrder={() => {
             setPlaceholder("What should I change?");
             input.current?.focus();

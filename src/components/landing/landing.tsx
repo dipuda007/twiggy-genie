@@ -2,6 +2,7 @@ import { CITIES } from "@/server/domain/cities";
 import { rupees } from "@/lib/client/format";
 import { HIGH_VALUE_LIMIT } from "@/server/domain/guards";
 import { ButtonLink } from "../ui/button";
+import { DemoButton } from "./demo-button";
 import { SampleBill } from "./sample-bill";
 
 const CHECKS: Array<[what: string, how: string]> = [
@@ -24,14 +25,20 @@ export function Landing() {
             cart, shows you the bill, and follows the order to your door.
           </p>
           <div className="mt-8 flex flex-wrap gap-3">
-            <ButtonLink href="/signup">Create an account</ButtonLink>
-            <ButtonLink href="/login" look="outline">
+            <DemoButton />
+            <ButtonLink href="/signup" look="outline">
+              Create an account
+            </ButtonLink>
+            <ButtonLink href="/login" look="plain" className="px-1!">
               Log in
             </ButtonLink>
           </div>
+          <p className="mt-3 max-w-prose">
+            The demo opens a private throwaway account: vegetarian, allergic to peanuts, a {rupees(500)} budget, in Bengaluru.
+          </p>
           <p className="mt-6 max-w-prose text-ink-soft">
-            This is a demo. The restaurants are sample data for {CITIES.slice(0, -1).join(", ")} and {CITIES.at(-1)}. No money
-            is taken and no food is sent.
+            All restaurants here are sample data, in {CITIES.slice(0, -1).join(", ")} and {CITIES.at(-1)}. No money is taken
+            and no food is sent.
           </p>
         </div>
         <SampleBill />

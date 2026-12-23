@@ -1,8 +1,15 @@
 import { describe, expect, it } from "vitest";
+import dishes from "../data/dishes.json";
+import restaurants from "../data/restaurants.json";
 import { readEvents } from "@/lib/client/api";
-import { type ChatState, chatReducer, initialChat } from "@/lib/client/chat-reducer";
-import type { ChatEvent, PendingConfirmation } from "@/server/agent/events";
-import type { CartView, OrderView, PreviewOutput } from "@/server/mcp/schemas";
+import { chatReducer } from "@/lib/client/chat-reducer";
+import { type ChatState, type Snapshot, initialChat } from "@/lib/client/chat-state";
+import { CITY_CUISINES, DISHES, SLOTS, examplesFor, ideasAt } from "@/lib/client/ideas";
+import type { Profile } from "@/lib/client/types";
+import type { ChatEvent, ChatMessage, PendingConfirmation } from "@/server/agent/events";
+import { KNOWN_ALLERGENS } from "@/server/domain/allergens";
+import { CITIES, type City } from "@/server/domain/cities";
+import type { OrderView, PreviewOutput } from "@/server/mcp/schemas";
 
 const bytes = (events: ChatEvent[]) => new TextEncoder().encode(events.map((e) => `data: ${JSON.stringify(e)}\n\n`).join(""));
 
@@ -33,31 +40,69 @@ describe("chat stream parser", () => {
 });
 
 describe("chat reducer", () => {
-  const cart = { items: [], total: 2500, budget: null, eta_minutes: 30 } as unknown as CartView;
-  const pending = (id: string, step: 1 | 2): PendingConfirmation => ({ confirmation_id: id, expires_at: "", total: 2500, step, reasons: [] });
-  const preview = { cart, delivery_address: "MG Road" } as PreviewOutput;
+  const pending = (id: string, step: 1 | 2 = 1) =>
+    ({ confirmation_id: id, step, total: 2500, delivery_address: "MG Road" }) as PendingConfirmation;
   const order = (status: OrderView["status"]) => ({ order_id: "o1", status, restaurant: { name: "Chaat Hub" } }) as OrderView;
+  const message = (role: ChatMessage["role"]): ChatMessage => ({
+    id: `m-${role}`,
+    role,
+    content: "dosa",
+    trace: [],
+    created_at: "",
+    engine: role === "user" ? null : "rules",
+  });
+
+  const start: ChatEvent = { type: "start", conversation_id: "c", message_id: "m-assistant", engine: "gemini" };
+  const preview = (id: string): ChatEvent => ({ type: "preview", preview: {} as PreviewOutput, pending: pending(id) });
   const done = (next: PendingConfirmation | null): ChatEvent => ({
     type: "done",
-    message: { id: "m1", role: "assistant", content: "Done", trace: [], created_at: "" },
+    message: message("assistant"),
     pending_confirmation: next,
-    quick_replies: [],
+    quick_replies: ["Yes", "No"],
   });
+  const loaded = (messages: ChatMessage[], waiting: PendingConfirmation | null = null) => {
+    const history = { conversation_id: "c", messages, pending_confirmation: waiting, engine: "gemini" };
+    return chatReducer(initialChat, { type: "loaded", snapshot: { history, activeOrders: [] } as unknown as Snapshot });
+  };
   const run = (events: ChatEvent[], from: ChatState = { ...initialChat, phase: "replying" }) =>
     events.reduce((state, event) => chatReducer(state, { type: "event", event }), from);
   const kinds = (state: ChatState) => state.entries.map((entry) => entry.kind);
 
-  it("shows a second card with the same bill when a second yes is needed", () => {
-    const start: ChatEvent = { type: "start", conversation_id: "c", message_id: "m1", engine: "rules" };
-    const first = run([start, { type: "preview", preview, pending: pending("a", 1) }, done(pending("a", 1))]);
+  it("replaces the bill when a second yes is needed, and offers no chip that could confirm it by accident", () => {
+    const first = run([start, preview("a"), done(pending("a"))]);
     expect(kinds(first)).toEqual(["message", "confirm"]);
+    expect(first.quickReplies).toEqual(["Yes", "No"]);
     const second = run([done(pending("b", 2))], first);
-    expect(second.entries.at(-1)).toMatchObject({ kind: "confirm", id: "b", bill: { address: "MG Road" } });
     expect(second.pending?.confirmation_id).toBe("b");
+    expect(second.quickReplies).toEqual([]);
+    expect(second.entries.slice(1)).toMatchObject([{ id: "a", replaced: true }, { id: "b", replaced: false }]);
+  });
+
+  it("does not call a bill replaced after it was ordered", () => {
+    const ordered = run([start, preview("a"), done(null)]);
+    expect(run([start, preview("b")], ordered).entries).toMatchObject([{}, { id: "a", replaced: false }, {}, { id: "b" }]);
+  });
+
+  it("shows the waiting bill again after a reload", () => {
+    const state = loaded([message("user"), message("assistant")], pending("a"));
+    expect(state).toMatchObject({ phase: "ready", pending: { delivery_address: "MG Road" } });
+    expect(kinds(state)).toEqual(["message", "message", "confirm"]);
+  });
+
+  it("knows after a reload that a reply is still being written", () => {
+    expect(loaded([message("user")]).phase).toBe("resuming");
+  });
+
+  it("keeps what answered on the reply, apart from what would answer next", () => {
+    const writing = run([start], { ...loaded([]), phase: "replying" });
+    expect(writing.entries.at(-1)).toMatchObject({ engine: null });
+    const state = run([done(null)], writing);
+    expect(state.entries.at(-1)).toMatchObject({ engine: "rules" });
+    expect(state.engine).toBe("gemini");
   });
 
   it("stops offering a bill once the cart is edited", () => {
-    const state = chatReducer(run([{ type: "preview", preview, pending: pending("a", 1) }]), { type: "cart_edited" });
+    const state = chatReducer(run([preview("a")]), { type: "cart_edited" });
     expect(state.pending).toBeNull();
     expect(kinds(state)).toEqual(["confirm", "note"]);
   });
@@ -75,5 +120,49 @@ describe("chat reducer", () => {
     state = chatReducer(state, { type: "failed", code: "INTERNAL", text: "Broken", retryText: "dosa" });
     expect(kinds(state)).toEqual(["message", "error"]);
     expect(kinds(chatReducer(state, { type: "sent", text: "dosa", isRetry: true }))).toEqual(["message"]);
+  });
+});
+
+describe("suggested messages", () => {
+  const open = restaurants.filter((restaurant) => restaurant.is_open);
+  const profile = (city: City, rules: Partial<Profile> = {}) => ({ city, diet: "nonveg", allergens: [], ...rules }) as unknown as Profile;
+
+  it("lists the cuisines that have an open restaurant in each city", () => {
+    for (const city of CITIES) {
+      const found = new Set(open.filter((restaurant) => restaurant.city === city).map((restaurant) => restaurant.cuisine));
+      expect(CITY_CUISINES[city]).toEqual([...found].sort());
+    }
+  });
+
+  it("only suggests dishes that exist at that price, with the right allergens", () => {
+    for (const dish of Object.values(DISHES)) {
+      const sold = dishes.filter(({ name }) => name.toLowerCase().startsWith(dish.name.toLowerCase()));
+      expect(sold.every(({ veg_type, jain_friendly }) => veg_type === "veg" && jain_friendly === dish.jain)).toBe(true);
+      expect(new Set(sold.flatMap(({ allergens }) => allergens))).toEqual(new Set(dish.contains));
+      for (const city of CITIES.filter((name) => (CITY_CUISINES[name] as string[]).includes(dish.cuisine))) {
+        const shops = new Set(open.filter((restaurant) => restaurant.city === city).map(({ id }) => id));
+        const prices = sold.filter(({ restaurant_id }) => shops.has(restaurant_id)).map(({ price }) => price);
+        expect(Math.min(...prices), `${dish.name} in ${city}`).toBeLessThan(dish.under);
+      }
+    }
+  });
+
+  it("has an idea for every city and hour, with any one allergy or a Jain diet", () => {
+    for (const city of CITIES) {
+      for (const { from } of SLOTS) {
+        expect(ideasAt(from, profile(city)).ideas).toHaveLength(3);
+        expect(ideasAt(from, profile(city, { diet: "jain" })).ideas).not.toHaveLength(0);
+        for (const allergen of KNOWN_ALLERGENS) {
+          expect(ideasAt(from, profile(city, { allergens: [allergen] })).ideas).not.toHaveLength(0);
+        }
+      }
+      expect(examplesFor(profile(city, { diet: "jain", allergens: [...KNOWN_ALLERGENS] }), false)).toHaveLength(3);
+    }
+  });
+
+  it("offers the usual order only to someone who has ordered before", () => {
+    const texts = (hasOrders: boolean) => examplesFor(profile("Pune"), hasOrders).map(({ text }) => text);
+    expect(texts(false)).not.toContain("My usual");
+    expect(texts(true)).toContain("My usual");
   });
 });

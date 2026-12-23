@@ -1,21 +1,28 @@
 import type { ChatMessage, PendingConfirmation } from "@/server/agent/events";
+import type { City } from "@/server/domain/cities";
 import type { Diet } from "@/server/domain/guards";
 
 export type Profile = {
   diet: Diet;
   allergens: string[];
   budget: number | null;
-  city: string;
+  city: City;
   area: string;
   address_line: string;
 };
 
-export type Me = { user: { id: string; name: string; email: string }; profile: Profile };
+export type Me = {
+  user: { id: string; name: string; email: string };
+  profile: Profile;
+  /** False for a new user, who has no "usual" order yet. */
+  has_orders: boolean;
+};
 
 export type ChatHistory = {
   conversation_id: string | null;
   messages: ChatMessage[];
   pending_confirmation: PendingConfirmation | null;
+  /** What would answer the next message. */
   engine: string;
 };
 
