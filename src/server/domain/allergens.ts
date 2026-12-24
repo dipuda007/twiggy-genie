@@ -89,12 +89,16 @@ export function closestAllergenWord(word: string): string | null {
   return close[0]?.known ?? null;
 }
 
+/** Never the second half of an allergen. Joined, "so I" would be soy and "and a" would be anda, an egg. */
+const NEVER_JOINED = new Set(["a", "as", "i", "is"]);
+
 /** Every known allergen named anywhere in the text. */
 export function findAllergens(text: string): KnownAllergen[] {
   const words = tokens(text);
   const found = new Set<KnownAllergen>();
   for (let i = 0; i < words.length; i++) {
-    const pair = lookup(`${words[i]}${words[i + 1] ?? ""}`);
+    const next = words[i + 1] ?? "";
+    const pair = NEVER_JOINED.has(next) ? undefined : lookup(`${words[i]}${next}`);
     const single = lookup(words[i]!);
     if (pair && words[i + 1]) i++;
     for (const allergen of pair ?? single ?? []) found.add(allergen);

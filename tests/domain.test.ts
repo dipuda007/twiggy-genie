@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { effectiveAllergens, KNOWN_ALLERGENS, normalizeAllergens, unverifiableAllergens } from "@/server/domain/allergens";
+import { effectiveAllergens, findAllergens, KNOWN_ALLERGENS, normalizeAllergens, unverifiableAllergens } from "@/server/domain/allergens";
 import { AREAS, CITIES, parseCity } from "@/server/domain/cities";
 import { etaMinutes, haversineKm, travelMinutes } from "@/server/domain/eta";
 import { checkDish, combineRules, dietAllows, secondConfirmationReasons } from "@/server/domain/guards";
@@ -41,6 +41,11 @@ describe("allergens", () => {
     ["constructor", ["constructor"]],
   ])("reads %j", (text, expected) => {
     expect(normalizeAllergens([text])).toEqual(expected);
+  });
+
+  it("does not join little words into an allergen", () => {
+    expect(findAllergens("nothing is left, so I picked a dosa and a coffee")).toEqual([]);
+    expect(findAllergens("tree nut, sea food")).toEqual(["fish", "shellfish", "tree_nut"]);
   });
 
   it("keeps its own labels unchanged", () => {

@@ -11,9 +11,9 @@ const POLITE =
 const NO =
   /^(?:no|nope|nah|nahi|nahin|na|not (?:now|yet|this)|cancel(?: it| that| this)?|stop|wait|hold on|do not(?: (?:order|place|do|confirm))?(?: it)?|nahi chahiye|mat karo|rehne do|ruko|leave it|never mind|forget it|later|(?:i am )?not hungry|bhook nahi(?: hai)?)(?: (?:no|thanks|thank you|please|ji|bhai|yaar|ok|now|yet|the|order|it))*$/;
 
-/** Emoji that go with a yes. Any other one, such as a thumbs down, makes the answer unclear. */
 /** On its own a thumbs up says yes. A smile does not. */
 const THUMBS_UP = /^[👍👌✅✔☑💯\s]+$/u;
+/** Emoji that go with a yes. Any other one, such as a thumbs down, makes the answer unclear. */
 const GLAD = /[👍👌✅✔☑🙏😀😃😄😁😊🙂😋🤤😍🥰🎉💯❤🔥]/gu;
 const UNSURE = /\p{Extended_Pictographic}|:\s?-?[(/|]/u;
 
