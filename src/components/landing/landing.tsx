@@ -3,6 +3,7 @@ import { rupees } from "@/lib/client/format";
 import { HIGH_VALUE_LIMIT } from "@/server/domain/guards";
 import { ButtonLink } from "../ui/button";
 import { DemoButton } from "./demo-button";
+import { OwnAssistant } from "./own-assistant";
 import { SampleBill } from "./sample-bill";
 
 const CHECKS: Array<[what: string, how: string]> = [
@@ -23,6 +24,13 @@ export function Landing() {
           <p className="mt-6 max-w-prose text-lg">
             Twiggy Genie takes a food order in plain words, by typing or by voice. It searches restaurants near you, fills the
             cart, shows you the bill, and follows the order to your door.
+          </p>
+          <p className="mt-4 max-w-prose text-lg">
+            It is also an MCP server, so you can{" "}
+            <a href="#assistant" className="font-semibold underline underline-offset-4">
+              order from Claude Code and other AI assistants
+            </a>
+            .
           </p>
           <p className="mt-4 max-w-prose text-lg">
             Ordering together? Send your friends a link. Each of them picks from the same menu, with their own diet and allergies
@@ -62,13 +70,7 @@ export function Landing() {
         </div>
       </section>
 
-      <section className="mx-auto max-w-6xl px-4 py-12 sm:px-6">
-        <h2 className="font-display text-3xl sm:text-4xl">Or order from your own assistant</h2>
-        <p className="mt-4 max-w-prose text-lg">
-          The chat works through MCP tools, and the same tools are open to any MCP client, such as Claude Desktop, Cursor or MCP
-          Inspector. Sign up, make a token on the Connect page, and paste the setup text. The same checks apply there.
-        </p>
-      </section>
+      <OwnAssistant />
     </main>
   );
 }
