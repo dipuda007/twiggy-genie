@@ -6,7 +6,7 @@ import { Button } from "../ui/button";
 const CAN = [
   "See your name, food rules, budget, delivery address and past orders",
   "Search, change your cart and make a link for friends",
-  "Place orders, after it has shown you the bill, and cancel them",
+  "Place and cancel orders. Twiggy tells it to show you the bill and wait for your yes, but cannot see whether it did",
 ];
 
 /** A plain form without a script, so it works in the small windows that some apps open. */
