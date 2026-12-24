@@ -36,7 +36,15 @@ export async function find(gate: ToolGate, request: FoodRequest, words: string[]
   // Nobody means a brownie when they ask for dinner.
   const anyMeal = query === "" && request.cuisine === null;
   const meals = anyMeal ? choices.filter((c) => c.restaurant.cuisine !== "Desserts") : choices;
-  return { choices: waryOfNuts(meals, response.data), result: response.data };
+  const affordable = affordableFirst(meals, words, (gate.cart?.budget ?? Infinity) / quantity);
+  return { choices: waryOfNuts(affordable, response.data), result: response.data };
+}
+
+/** Going over the saved budget takes a second yes. So of dishes that fit the words equally well, those within it come first. */
+function affordableFirst(choices: Choice[], words: string[], budget: number): Choice[] {
+  const closeness = ({ dish }: Choice) => similarity(words, dish.name);
+  const isGood = (c: Choice) => c.dish.price <= budget && closeness(c) >= closeness(choices[0]!);
+  return [...choices].sort((a, b) => Number(isGood(b)) - Number(isGood(a)));
 }
 
 /** Someone who avoids tree nuts is allowed peanuts, and the other way round, but those dishes go last. */

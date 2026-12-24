@@ -8,7 +8,7 @@ import { saveStated } from "./cart";
 import { getProfile, type ProfileRow } from "./profile";
 import { readQuery } from "./query";
 import { coverage, namesRestaurant, queryWords, similarNames, words } from "./text-match";
-import { allergenNotes, type DishRow, type RestaurantRow, toDishView, toRestaurantView } from "./views";
+import { allergenNotes, type DishRow, type RestaurantRow, rupees, toDishView, toRestaurantView } from "./views";
 
 const DISHES_PER_RESTAURANT = 4;
 const ALTERNATIVES = 5;
@@ -22,18 +22,27 @@ interface Candidate {
   view: DishView;
 }
 
-/** Profile rules, plus what the user stated for the current cart, plus what this call states. */
-async function rulesFor(db: Db, profile: ProfileRow, input: SearchInput = {}): Promise<FoodRules> {
+/** Profile limits, plus what the user stated for the current cart, plus what this call states. */
+async function limitsFor(db: Db, profile: ProfileRow, input: SearchInput = {}): Promise<{ rules: FoodRules; budget: number }> {
   const [cart] = await db.select().from(carts).where(eq(carts.userId, profile.userId));
-  return combineRules(
+  const rules = combineRules(
     profile,
     { diet: cart?.extraDiet, allergens: cart?.extraAllergens },
     { diet: input.diet, allergens: input.exclude_allergens },
     { diet: input.veg_only ? "veg" : null },
   );
+  return { rules, budget: Math.min(profile.budget ?? Infinity, cart?.extraMaxTotal ?? Infinity) };
 }
 
-function sortCandidates(list: Candidate[], sortBy: SearchInput["sort_by"]): Candidate[] {
+/** The budget does not forbid a dish, but it takes a second yes. An assistant should know that before it picks one. */
+function budgetNotes(budget: number, shown: DishView[]): string[] {
+  if (shown.every((dish) => !dish.orderable || dish.price <= budget)) return [];
+  return [`The user's budget is ${rupees(budget)}. Prefer dishes within it, because an order above it needs a second yes.`];
+}
+
+/** Dishes within the budget come first, whatever the order. */
+function sortCandidates(list: Candidate[], sortBy: SearchInput["sort_by"], budget: number): Candidate[] {
+  const isOver = (c: Candidate) => Number(c.dish.price > budget);
   const quality = (c: Candidate) => c.dish.rating + c.restaurant.rating;
   const byKey: Record<NonNullable<SearchInput["sort_by"]>, (a: Candidate, b: Candidate) => number> = {
     best_match: (a, b) => b.match - a.match || quality(b) - quality(a),
@@ -41,21 +50,21 @@ function sortCandidates(list: Candidate[], sortBy: SearchInput["sort_by"]): Cand
     rating: (a, b) => b.restaurant.rating - a.restaurant.rating || b.dish.rating - a.dish.rating,
     eta: (a, b) => a.view.eta_minutes - b.view.eta_minutes,
   };
-  return [...list].sort((a, b) => byKey[sortBy ?? "best_match"](a, b) || a.dish.id.localeCompare(b.dish.id));
+  return [...list].sort((a, b) => isOver(a) - isOver(b) || byKey[sortBy ?? "best_match"](a, b) || a.dish.id.localeCompare(b.dish.id));
 }
 
 /**
  * What to offer when the rules forbid every match: first the dishes that share a word with the
- * request, then the same cuisine, then the best rated. A dessert only replaces a dessert, and
- * whoever asked for a vegetarian dish is not offered crab.
+ * request, then the same cuisine, then the best rated, each time those within the budget first.
+ * A dessert only replaces a dessert, and whoever asked for a vegetarian dish is not offered crab.
  */
-function nearestAllowed(open: Candidate[], blocked: Candidate[]): SearchOutput["alternatives"] {
+function nearestAllowed(open: Candidate[], blocked: Candidate[], budget: number): SearchOutput["alternatives"] {
   const cuisines = new Set(blocked.map((c) => c.restaurant.cuisine));
   const isNear = (c: Candidate) => Number(cuisines.has(c.restaurant.cuisine));
   const wantedVeg = blocked.length > 0 && blocked.every((c) => c.dish.vegType === "veg");
   const fitting = open.filter((c) => (isNear(c) || c.restaurant.cuisine !== "Desserts") && (!wantedVeg || c.dish.vegType === "veg"));
   const names = new Set<string>();
-  return sortCandidates(fitting, "best_match")
+  return sortCandidates(fitting, "best_match", budget)
     .sort((a, b) => b.match - a.match || isNear(b) - isNear(a))
     .filter((c) => !names.has(c.dish.name) && names.add(c.dish.name))
     .slice(0, ALTERNATIVES)
@@ -73,7 +82,7 @@ export async function searchRestaurants(db: Db, userId: string, given: SearchInp
   await saveStated(db, userId, { diet: given.diet, exclude_allergens: input.exclude_allergens });
 
   const profile = await getProfile(db, userId);
-  const rules = await rulesFor(db, profile, input);
+  const { rules, budget } = await limitsFor(db, profile, input);
   const notes = allergenNotes(rules);
   const understood = Object.entries({ ...read.filters, ...(read.allergens.length > 0 && { exclude_allergens: read.allergens }) });
   if (understood.length > 0) notes.push(`Read from the query: ${understood.map(([k, v]) => `${k} ${v}`).join(", ")}.`);
@@ -127,7 +136,7 @@ export async function searchRestaurants(db: Db, userId: string, given: SearchInp
   const blocked = new Map<string, { dish_id: string; name: string; reason: string }>();
   const byRestaurant = new Map<string, { row: RestaurantRow; matches: DishView[] }>();
 
-  for (const c of sortCandidates(candidates, input.sort_by)) {
+  for (const c of sortCandidates(candidates, input.sort_by, budget)) {
     const [violation] = checkDish(c.dish, rules);
     if (violation) {
       if (blocked.size < 5 && !blocked.has(c.dish.name)) {
@@ -147,11 +156,11 @@ export async function searchRestaurants(db: Db, userId: string, given: SearchInp
   if (closed.size > 0) notes.push(`Closed right now and not taking orders: ${[...closed.values()].slice(0, 3).join(", ")}.`);
   let alternatives: SearchOutput["alternatives"] = [];
   if (byRestaurant.size === 0 && blocked.size > 0) {
-    alternatives = nearestAllowed(allowed, candidates);
+    alternatives = nearestAllowed(allowed, candidates, budget);
     notes.push("Every match breaks the diet or allergen rules. Explain why and offer one of the alternatives.");
   } else if (cuisine && candidates.length === 0 && !(await cuisinesIn(db, profile.city)).includes(cuisine)) {
     // "Paneer biryani" without a biryani place can still be another paneer dish. Plain "Chinese" is a question for the user.
-    alternatives = query.length > 0 ? nearestAllowed(allowed.filter((c) => c.match > 0), []) : [];
+    alternatives = query.length > 0 ? nearestAllowed(allowed.filter((c) => c.match > 0), [], budget) : [];
     notes.push(`No restaurant in ${profile.city} serves ${input.cuisine} food.`);
     if (alternatives.length > 0) notes.push("The closest dishes are listed in alternatives.");
   } else if (byRestaurant.size === 0 && closed.size === 0) {
@@ -159,12 +168,11 @@ export async function searchRestaurants(db: Db, userId: string, given: SearchInp
   }
 
   const suggestions = named || best === 1 ? [] : await suggestNames(db, profile.city, query);
+  const listed = [...byRestaurant.values()].slice(0, input.limit ?? 5);
+  notes.push(...budgetNotes(budget, [...listed.flatMap((g) => g.matches), ...alternatives]));
   return {
     applied_rules: rules,
-    restaurants: [...byRestaurant.values()].slice(0, input.limit ?? 5).map((g) => ({
-      ...toRestaurantView(g.row, profile),
-      matching_dishes: g.matches,
-    })),
+    restaurants: listed.map((g) => ({ ...toRestaurantView(g.row, profile), matching_dishes: g.matches })),
     total_restaurants: byRestaurant.size,
     blocked_matches: [...blocked.values()],
     alternatives,
@@ -189,15 +197,15 @@ async function suggestNames(db: Db, city: string, query: string[]): Promise<stri
 
 export async function getMenu(db: Db, userId: string, input: MenuInput): Promise<MenuOutput> {
   const profile = await getProfile(db, userId);
-  const [[restaurant], rows, rules] = await Promise.all([
+  const [[restaurant], rows, { rules, budget }] = await Promise.all([
     db.select().from(restaurants).where(eq(restaurants.id, input.restaurant_id)),
     db.select().from(dishes).where(eq(dishes.restaurantId, input.restaurant_id)).orderBy(asc(dishes.id)),
-    rulesFor(db, profile),
+    limitsFor(db, profile),
   ]);
   if (!restaurant) throw new DomainError("NOT_FOUND", `There is no restaurant ${input.restaurant_id}.`);
 
   const views = rows.map((d) => toDishView(d, restaurant, profile, rules));
-  const notes = allergenNotes(rules);
+  const notes = [...allergenNotes(rules), ...budgetNotes(budget, views)];
   if (!restaurant.isOpen) notes.push(`${restaurant.name} is closed and cannot take orders.`);
   if (restaurant.city !== profile.city) {
     notes.push(`${restaurant.name} is in ${restaurant.city} and cannot deliver to the user's address in ${profile.city}.`);

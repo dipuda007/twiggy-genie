@@ -82,6 +82,25 @@ describe("search", () => {
     expect((await searchRestaurants(db, userId, { query: "biryani" })).alternatives).toEqual([]);
   });
 
+  it("lists dishes within the budget first, and says what the budget is", async () => {
+    const { db, userId } = await newUser({ diet: "jain", city: "Bengaluru", budget: 150 });
+    for (const sort_by of ["best_match", "rating", "eta"] as const) {
+      const { restaurants, notes } = await searchRestaurants(db, userId, { sort_by, limit: 20 });
+      const isOver = restaurants.map((r) => r.matching_dishes[0]!.price > 150);
+      expect(isOver).toContain(true);
+      expect(isOver).toEqual([...isOver].sort());
+      expect(notes.join()).toContain("budget is ₹150");
+    }
+    expect((await searchRestaurants(db, userId, { max_price: 150 })).notes.join()).not.toContain("budget");
+    expect((await getMenu(db, userId, { restaurant_id: "R001" })).notes.join()).toContain("budget is ₹150");
+  });
+
+  it("uses the lower limit of the profile and the cart as the budget", async () => {
+    const { db, userId } = await newUser({ city: "Bengaluru", budget: 900 });
+    await addToCart(db, userId, { dish_id: "D0001", ...one, max_total: 150 });
+    expect((await searchRestaurants(db, userId, { limit: 20 })).notes.join()).toContain("budget is ₹150");
+  });
+
   it("finds plural and partial dish names", async () => {
     const { db, userId } = await newUser({ city: "Mumbai" });
     const result = await searchRestaurants(db, userId, { query: "chicken biryanis for two" });

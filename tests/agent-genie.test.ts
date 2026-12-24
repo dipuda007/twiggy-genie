@@ -113,6 +113,16 @@ describe("rules", () => {
 });
 
 describe("limits", () => {
+  it("picks a dish within the saved budget when there is one", async () => {
+    for (const [message, budget] of [["a light lunch", 300], ["masala dosa", 300], ["paneer biryani", 200]] as const) {
+      const chat = await startChat({ diet: "veg", city: "Chennai", budget });
+      await chat.say(message);
+      const { items, total } = await chat.cart();
+      expect(items).toHaveLength(1);
+      expect(total).toBeLessThanOrEqual(budget);
+    }
+  });
+
   it("splits a price limit over the portions", async () => {
     const chat = await startChat({ diet: "veg", city: "Chennai" });
     await chat.say("breakfast for 3 under 900");

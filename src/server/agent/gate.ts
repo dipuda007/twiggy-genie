@@ -127,7 +127,7 @@ export class ToolGate {
   isKnownAmount(amount: number): boolean {
     const lines = this.knownLines.flatMap((line) => [line.unit_price, line.line_total]);
     const prices = [...this.seen.values()].map((dish) => dish.price);
-    return [...lines, ...prices, this.cart?.total, this.order?.total, this.state.stated.maxTotal, HIGH_VALUE_LIMIT].includes(amount);
+    return [...lines, ...prices, this.cart?.total, this.cart?.budget, this.order?.total, this.state.stated.maxTotal, HIGH_VALUE_LIMIT].includes(amount);
   }
 
   /** What a model may talk about: dishes a tool returned as orderable in this turn, the cart, and an order just read. */
