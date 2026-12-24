@@ -7,7 +7,7 @@ import type { CartView } from "../mcp/schemas";
 import { answerByCode } from "./by-code";
 import { acceptQuestion, confirmOrder, decline, showNewBill } from "./by-code/yes-no";
 import { isCalled } from "./cart-lines";
-import { removeForbidden } from "./cart-rules";
+import { removeForbidden, whyNotAsAsked } from "./cart-rules";
 import { explainsARule } from "./claims";
 import { EDITS, readMessage, settle } from "./context";
 import type { ChatEvent, TraceStep } from "./events";
@@ -18,6 +18,7 @@ import { adoptedNote, notesFor } from "./notes";
 import { type Decision, decideTurn } from "./policy";
 import type { Provider } from "./providers";
 import type { Parsed } from "./reader/understand";
+import { dishesNamedIn } from "./reader/vocabulary";
 import { type Reply, UNREADABLE, billText, questionFor, reply } from "./replies";
 import { runRules } from "./rules";
 import { type AgentState, dislikedAfter, tighten } from "./state";
@@ -132,15 +133,21 @@ export async function runTurn(input: TurnInput): Promise<TurnResult> {
       await runModel({ gate, client, llm, cart, parsed, decision, message, history, writer });
       const said = writer.text.slice(textBefore.length);
       if (!changedCart(changesBefore)) {
-        // "We have no paneer biryani." is no answer to a clear order. The rules engine finds the closest dish or place.
-        const isDeadEnd = decision.kind === "act" && parsed.intent === "order" && !said.includes("?");
+        // "We have no paneer biryani. Something else?" is no answer to a clear order, because it leaves the search to the
+        // user. A question has to offer a dish, or be about the place. Otherwise the rules engine finds the closest match.
+        const offersADish = dishesNamedIn(said).some((name) => gate.isOnOffer(name));
+        const helps = said.includes("?") && (offersADish || parsed.request.restaurant !== null);
+        const isDeadEnd = decision.kind === "act" && parsed.intent === "order" && !helps;
         if (!said || isDeadEnd) return null;
       }
       const [wish] = parsed.request.items;
       const isAsAsked = !wish || (gate.cart?.items ?? []).some((item) => isCalled(item.name, wish.words.join(" ")));
-      if (gate.refusal && !explainsARule(said)) writer.paragraph(gate.refusal);
+      const asked = wish?.words.join(" ") ?? "";
+      const why = gate.refusal ?? (isAsAsked ? null : whyNotAsAsked(gate, asked));
+      // "Egg fried rice is not available" names a dish. It does not say that egg is the reason.
+      if (why && !explainsARule(said.toLowerCase().replaceAll(asked, ""))) writer.paragraph(why);
       else if (!said && parsed.intent === "order" && !isAsAsked) {
-        writer.paragraph(`You asked for ${wish.words.join(" ")}. This is the closest I found.`);
+        writer.paragraph(`You asked for ${asked}. This is the closest I found.`);
       }
       return llm.answeredBy;
     } catch (error) {

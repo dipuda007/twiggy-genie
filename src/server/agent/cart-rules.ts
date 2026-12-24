@@ -1,4 +1,5 @@
 /** Checks dishes against the rules stated in chat, with the same check the server uses. */
+import { findAllergens } from "../domain/allergens";
 import { type FoodRules, checkDish, combineRules } from "../domain/guards";
 import type { DishView } from "../mcp/schemas";
 import type { ToolGate } from "./gate";
@@ -11,6 +12,13 @@ function reasonAgainst(dish: DishView, rules: FoodRules): string | null {
 
 export function whyForbidden(dish: DishView, stated: Stated): string | null {
   return reasonAgainst(dish, combineRules({ diet: "nonveg", allergens: [] }, stated));
+}
+
+/** "Egg fried rice" for someone who must avoid egg. Where no restaurant has the dish, no tool names that reason. */
+export function whyNotAsAsked({ cart, state }: ToolGate, wish: string): string | null {
+  const { allergens } = combineRules(cart?.applied_rules ?? { diet: "nonveg", allergens: [] }, state.stated);
+  const named = findAllergens(wish).filter((allergen) => allergens.includes(allergen));
+  return named.length > 0 ? `You asked for ${wish}, but this order must avoid ${named.join(", ")}.` : null;
 }
 
 /**

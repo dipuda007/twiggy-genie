@@ -13,7 +13,7 @@ describe("limits the model cannot forget", () => {
   it("adds stated limits to its calls and previews even when it does not", async () => {
     const requests = fakeModel([
       { calls: [{ name: "search_restaurants", args: { query: "dosa", max_price: 900, diet: null } }] },
-      { text: "Which dosa would you like?" },
+      { text: "Would you like Masala Dosa?" },
     ]);
     const chat = await startChat({ city: "Bengaluru" }, [provider("one")]);
     const turn = await chat.say("a dosa under 300, no peanuts");
@@ -95,7 +95,7 @@ describe("what the model may do", () => {
 it("confirms an allergy that the profile already has", async () => {
   fakeModel([{ text: "Which dish?" }]);
   const chat = await startChat({ allergens: ["soy"], city: "Hyderabad" }, [provider("one")]);
-  expect((await chat.say("chinese food, I am allergic to soy")).text).toBe("I already leave out soy.\n\nWhich dish?");
+  expect((await chat.say("chinese food, I am allergic to soy")).text).toMatch(/^I already leave out soy\.\n\nWhich dish\?/);
 });
 
 describe("rules that only the model noticed", () => {
@@ -134,13 +134,38 @@ it.each([
   expect((await chat.say("paneer biryani")).text.startsWith(expected)).toBe(true);
 });
 
-it("finishes a clear order that the model gave up on", async () => {
-  fakeModel([{ text: "No restaurant serves paneer biryani." }]);
+it.each([
+  "No restaurant serves paneer biryani.",
+  "I couldn't find any paneer biryani nearby. Would you like to try something else from our menu?",
+])("finishes a clear order that the model gave up on with: %j", async (text) => {
+  fakeModel([{ text }]);
   const chat = await startChat({ diet: "veg", city: "Pune" }, [provider("one")]);
   const turn = await chat.say("10 paneer biryani");
   expect(turn.engine).toBe("rules");
   expect((await chat.cart()).items).toMatchObject([{ quantity: 10 }]);
   expect(turn.text).toContain("this is the closest match");
+});
+
+it("leaves a question that offers a dish to the user", async () => {
+  const search = { calls: [{ name: "search_restaurants", args: { query: "kadai paneer" } }] };
+  fakeModel([search, { text: "I found no paneer biryani. Would you like Kadai Paneer instead?" }]);
+  const chat = await startChat({ diet: "veg", city: "Pune" }, [provider("one")]);
+  expect((await chat.say("paneer biryani")).text).toBe("I found no paneer biryani. Would you like Kadai Paneer instead?");
+  expect((await chat.cart()).item_count).toBe(0);
+});
+
+it.each([
+  "That is not quite what you asked for, but here is Lemon Rice instead.",
+  "Egg fried rice was not available, so I added Lemon Rice instead.",
+])("gives the allergen as the reason, where nobody sells the dish and the model says: %j", async (text) => {
+  const search = { calls: [{ name: "search_restaurants", args: { query: "lemon rice" } }] };
+  const requests = fakeModel([search, { text: "Would you like Lemon Rice?" }]);
+  const chat = await startChat({ allergens: ["egg"], city: "Hyderabad" }, [provider("one")]);
+  await chat.say("egg fried rice please");
+  const { messages } = JSON.parse(requests[1]!.body) as { messages: Array<{ content: string }> };
+  const [place] = (JSON.parse(messages.at(-1)!.content) as { restaurants: Array<{ dishes: Array<{ dish_id: string }> }> }).restaurants;
+  fakeModel([adds(place!.dishes[0]!.dish_id), { text }]);
+  expect((await chat.say("egg fried rice please")).text).toContain("You asked for egg fried rice, but this order must avoid egg.");
 });
 
 it("suggests real places when the model only says that one does not exist", async () => {
@@ -170,7 +195,9 @@ describe("what the model may say", () => {
   it("does not claim a cart change that never happened", async () => {
     fakeModel([{ text: "I have added 2 Masala Dosas to your cart. Anything else?" }]);
     const chat = await startChat({ city: "Bengaluru" }, [provider("one")]);
-    expect((await chat.say("2 masala dosa")).text).toBe("Anything else?");
+    const { text } = await chat.say("2 masala dosa");
+    expect(text).not.toContain("I have added");
+    expect(text).toMatch(/^Anything else\?\n\nI picked Masala Dosa/);
   });
 
   it("may add an alternative that came with a refusal, without another search", async () => {
@@ -189,7 +216,9 @@ describe("what the model may say", () => {
   it("does not recommend a dish that breaks the rules", async () => {
     fakeModel([{ text: "Try the Kung Pao Chicken from Dragon Hub 67. It is peanut free and safe for you. What do you think?" }]);
     const chat = await startChat({ allergens: ["peanut"], city: "Delhi" }, [provider("one")]);
-    expect((await chat.say("something chinese")).text).toBe("What do you think?");
+    const { text } = await chat.say("something chinese");
+    expect(text).toMatch(/^What do you think\?/);
+    expect(text).not.toMatch(/Kung Pao|safe|free/);
   });
 
   it.each([
@@ -245,7 +274,7 @@ describe("when a model fails", () => {
     const lookUp = { calls: [{ name: "search_restaurants", args: { query: "dosa" } }], signature: "signed-by-one" };
     const first = provider("one");
     for (const [backup, isSent] of [[{ ...provider("two"), url: first.url }, true], [provider("two"), false]] as const) {
-      const requests = fakeModel([lookUp, { status: 429 }, { text: "Which dosa would you like?" }]);
+      const requests = fakeModel([lookUp, { status: 429 }, { text: "Would you like Masala Dosa?" }]);
       const chat = await startChat({ city: "Bengaluru" }, [first, backup]);
       expect((await chat.say("a dosa please")).engine).toBe("two-model");
       expect(requests[2]!.body.includes("signed-by-one")).toBe(isSent);
