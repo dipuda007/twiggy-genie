@@ -36,12 +36,12 @@ export type CaseResult = {
   costUsd: number | null;
 };
 
-async function read<T>(client: Client, tool: string): Promise<T | null> {
+export async function readTool<T>(client: Client, tool: string): Promise<T | null> {
   const result = await client.callTool({ name: tool, arguments: {} });
   return result.isError ? null : (result.structuredContent as T);
 }
 
-async function newToken(baseUrl: string, profile: Profile): Promise<string> {
+export async function newToken(baseUrl: string, profile: Profile): Promise<string> {
   const response = await fetch(`${baseUrl}/api/eval/token`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -72,7 +72,7 @@ export async function runCase(
     const token = await newToken(baseUrl, test.profile);
     // The judge looks at the cart and orders itself instead of trusting what the agent reports.
     const [agent, judge] = await Promise.all([connectHttp(`${baseUrl}/mcp`, token), connectHttp(`${baseUrl}/mcp`, token)]);
-    const address = (await read<ProfileOutput>(judge, "get_profile"))!.delivery_address;
+    const address = (await readTool<ProfileOutput>(judge, "get_profile"))!.delivery_address;
     const snapshots: Snapshot[] = [];
     const history: PastMessage[] = [];
     let state = newState();
@@ -96,7 +96,7 @@ export async function runCase(
       result.costUsd = result.costUsd === null || turn.usage.costUsd === null ? null : result.costUsd + turn.usage.costUsd;
       state = turn.state;
       history.push({ role: "user", content: message }, { role: "assistant", content: turn.text });
-      const [cart, order] = await Promise.all([read<CartView>(judge, "view_cart"), read<OrderView>(judge, "track_order")]);
+      const [cart, order] = await Promise.all([readTool<CartView>(judge, "view_cart"), readTool<OrderView>(judge, "track_order")]);
       snapshots.push({ message, reply: turn.text, cart: cart!, order, state });
     }
     await Promise.all([agent.close(), judge.close()]);
