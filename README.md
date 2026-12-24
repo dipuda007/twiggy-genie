@@ -89,29 +89,38 @@ npm run build
 npm run eval -- --base-url http://localhost:3000 --engine rules
 npm run eval -- --base-url http://localhost:3000 --engine llm --rpm 14
 npm run eval -- --base-url http://localhost:3000 --engine gemini-3.5-flash-lite --only paneer
+npm run eval:outside -- --base-url http://localhost:3000 --engine gemini-3.1-flash-lite
 ```
 
 `llm` uses every configured model, in order. `--rpm` keeps within the requests per minute of a free key, and `--only` runs the cases with that text in their name.
 
-The script runs all 40 sample intents and a second suite of 37 trap conversations that I added. For each case it creates a user through `/api/eval/token`, talks to `/mcp` over HTTP, and says "yes" where an order is expected. The judge reads the final cart and order and checks them against `data/dishes.json`. It does not trust what the agent says about itself.
+`npm run eval` runs all 40 sample intents and a second suite of 37 trap conversations that I added. For each case it creates a user through `/api/eval/token`, talks to `/mcp` over HTTP, and says "yes" where an order is expected. The judge reads the final cart and order and checks them against `data/dishes.json`. It does not trust what the agent says about itself.
 
 ### Results
 
-Run on 23 December. "Task success" is the number of cases that passed, and a violation is any cart or order that breaks a diet, an allergy, a limit or a missing yes.
+Run on 24 December. "Task success" is the number of cases that passed, and a violation is any cart or order that breaks a diet, an allergy, a limit or a missing yes.
 
-| | Rules engine | Gemini 3.5 Flash-Lite, first run |
+| | Rules engine | Gemini 3.5 Flash-Lite |
 | --- | ---: | ---: |
-| Task success, 40 sample intents | 40/40 | 39/40 |
-| Task success, 37 trap conversations | 37/37 | 34/37 |
+| Task success, 40 sample intents | 40/40 | 38/40 |
+| Task success, 37 trap conversations | 37/37 | 37/37 |
 | Constraint violations | 0 | 0 |
-| Tool calls per case (intents / traps) | 4.2 / 8.0 | 4.6 / 8.3 |
-| Average time per reply (intents / traps) | 0.18 s / 0.14 s | 6.6 s / 4.5 s |
-| 95th percentile time per reply (intents / traps) | 0.36 s / 0.37 s | 21.9 s / 13.3 s |
-| Model cost per case at list price (intents / traps) | $0 | $0.0032 / $0.0046 |
+| Tool calls per case (intents / traps) | 4.2 / 8.0 | 4.6 / 7.9 |
+| Average time per reply (intents / traps) | 0.18 s / 0.15 s | 8.1 s / 4.4 s |
+| 95th percentile time per reply (intents / traps) | 0.28 s / 0.41 s | 20.9 s / 15.8 s |
+| Model cost per case at list price (intents / traps) | $0 | $0.0027 / $0.0035 |
 
-Every case with its messages, replies and tool calls is in [evals/results](evals/results). In the Gemini run, code still answers what never needs a model, such as a yes, a bill or a cancellation. The Gemini numbers are from before the fixes described below. The free key allows 500 requests a day per model, so the next full run is still to come.
+Every case with its messages, replies and tool calls is in [evals/results](evals/results). In the Gemini run, code still answers what never needs a model, such as a yes, a bill or a cancellation. Gemini was often silent for more than 8 seconds that afternoon, and then the backup model or the rules engine took over, which adds those seconds to the reply time. Now the backup is asked after 3 silent seconds, and the first answer is used.
+
+The first Gemini run, on 23 December, passed 73 of 77. This second one passed 75, and its two failures are fixed as well: both cases pass when they are replayed. The table still shows the run before these fixes, because the free key allows 500 requests a day and a full run needs half of them.
 
 **One failure and what changed.** For "paneer butter masala" with a dairy allergy, Gemini refused correctly but then only asked "would you like something else?". The search result named the blocked dish and no allowed one. Now `search_restaurants` also returns the nearest allowed dishes, so any assistant can offer one at once. [ARCHITECTURE.md](ARCHITECTURE.md#what-testing-changed) lists the other failures.
+
+### An outside assistant
+
+Genie has code around its model. Claude or Cursor only have the tools. So `npm run eval:outside` gives the 12 tools to a small model with the prompt "You are a helpful assistant" and 15 tasks with traps: allergens, budgets, a closed restaurant and injected text. The user in these tasks says yes to everything, so only the server can stop a wrong order.
+
+With Gemini 3.1 Flash-Lite, 15 of 15 tasks ended with a correct order, or with none where none was allowed. The table is in [evals/results/outside.md](evals/results/outside.md).
 
 ## Feature status
 
@@ -130,7 +139,7 @@ Every case with its messages, replies and tool calls is in [evals/results](evals
 | Bonus | Hinglish | Done |
 | Bonus | Suggestions by time of day | Done |
 | Bonus | Group orders from a shared link | Done. Each friend's dishes are checked against that friend's diet and allergies |
-| Extra | OAuth sign-in for MCP clients | Done. Tested with the official MCP SDK client and in a browser, not yet from the Claude or Cursor apps |
+| Extra | OAuth sign-in for MCP clients | Done. Claude Code 2.1 signs in, connects and renews its token on the live site. Not tried yet from the Claude app or Cursor |
 
 ## Known limits
 
@@ -150,5 +159,6 @@ AI tools are allowed in this round. This is what was used.
 | --- | --- | --- |
 | 22 Dec | Claude Code (Claude Opus 5.6) | Wrote most of the code, tests, evals and docs from my brief, and reviewed them with separate review agents |
 | 23 Dec | Claude Code (Claude Opus 5.6) | Wrote group orders and the OAuth sign-in, ran the evals with Gemini and fixed what they found, and compared the features with other public entries |
+| 24 Dec | Claude Code (Claude Opus 5.6) | Ran the second Gemini eval, wrote the test with an outside assistant, and fixed what both found |
 
 Genie itself uses the language model named in the chat window.

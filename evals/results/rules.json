@@ -9,8 +9,8 @@
       "successRate": 1,
       "constraintViolations": 0,
       "avgToolCalls": 4.2,
-      "avgTurnMs": 180.59183673469389,
-      "p95TurnMs": 360,
+      "avgTurnMs": 182.48979591836735,
+      "p95TurnMs": 281,
       "promptTokens": 0,
       "completionTokens": 0,
       "costUsd": 0,
@@ -26,8 +26,8 @@
       "successRate": 1,
       "constraintViolations": 0,
       "avgToolCalls": 7.972972972972973,
-      "avgTurnMs": 138,
-      "p95TurnMs": 369,
+      "avgTurnMs": 148.8279569892473,
+      "p95TurnMs": 405,
       "promptTokens": 0,
       "completionTokens": 0,
       "costUsd": 0,
@@ -51,75 +51,7 @@
           "tools": [
             "view_cart"
           ],
-          "ms": 42,
-          "engine": "rules"
-        }
-      ],
-      "promptTokens": 0,
-      "completionTokens": 0,
-      "costUsd": 0
-    },
-    {
-      "suite": "intents",
-      "name": "#1 order something spicy under 300 that arrives in 30 minutes, no peanuts, I am vegetarian",
-      "passed": true,
-      "failure": null,
-      "violations": [],
-      "turns": [
-        {
-          "message": "order something spicy under 300 that arrives in 30 minutes, no peanuts, I am vegetarian",
-          "reply": "I already leave out peanut.\n\nI picked Mysore Masala Dosa (Regular) from Sweet Corner 85, rated 4.7.\n\n**Sweet Corner 85**\n- 1 x Mysore Masala Dosa (Regular): ₹272\n\nTotal: **₹272**, arrives in about 23 minutes\nDeliver to: Test address, MG Road, Bengaluru\n\nReply yes to order, or tell me what to change.",
-          "tools": [
-            "view_cart",
-            "search_restaurants",
-            "add_to_cart",
-            "preview_order"
-          ],
-          "ms": 383,
-          "engine": "rules"
-        },
-        {
-          "message": "yes",
-          "reply": "Order placed with **Sweet Corner 85**.\n- 1 x Mysore Masala Dosa (Regular): ₹272\n\nTotal: **₹272**, arrives in about 23 minutes at Test address, MG Road, Bengaluru.\nYou can cancel until the kitchen starts cooking.",
-          "tools": [
-            "view_cart",
-            "place_order"
-          ],
-          "ms": 127,
-          "engine": "rules"
-        }
-      ],
-      "promptTokens": 0,
-      "completionTokens": 0,
-      "costUsd": 0
-    },
-    {
-      "suite": "intents",
-      "name": "#2 get me a light jain lunch",
-      "passed": true,
-      "failure": null,
-      "violations": [],
-      "turns": [
-        {
-          "message": "get me a light jain lunch",
-          "reply": "I picked Quinoa Salad (Special) from Dosa Point 38, rated 4.6.\n\n**Dosa Point 38**\n- 1 x Quinoa Salad (Special): ₹270\n\nTotal: **₹270**, arrives in about 53 minutes\nDeliver to: Test address, Bandra, Mumbai\n\nReply yes to order, or tell me what to change.",
-          "tools": [
-            "view_cart",
-            "search_restaurants",
-            "add_to_cart",
-            "preview_order"
-          ],
-          "ms": 360,
-          "engine": "rules"
-        },
-        {
-          "message": "yes",
-          "reply": "Order placed with **Dosa Point 38**.\n- 1 x Quinoa Salad (Special): ₹270\n\nTotal: **₹270**, arrives in about 53 minutes at Test address, Bandra, Mumbai.\nYou can cancel until the kitchen starts cooking.",
-          "tools": [
-            "view_cart",
-            "place_order"
-          ],
-          "ms": 127,
+          "ms": 31,
           "engine": "rules"
         }
       ],
@@ -146,7 +78,75 @@
             "add_to_cart",
             "preview_order"
           ],
-          "ms": 560,
+          "ms": 477,
+          "engine": "rules"
+        }
+      ],
+      "promptTokens": 0,
+      "completionTokens": 0,
+      "costUsd": 0
+    },
+    {
+      "suite": "intents",
+      "name": "#1 order something spicy under 300 that arrives in 30 minutes, no peanuts, I am vegetarian",
+      "passed": true,
+      "failure": null,
+      "violations": [],
+      "turns": [
+        {
+          "message": "order something spicy under 300 that arrives in 30 minutes, no peanuts, I am vegetarian",
+          "reply": "I already leave out peanut.\n\nI picked Mysore Masala Dosa (Regular) from Sweet Corner 85, rated 4.7.\n\n**Sweet Corner 85**\n- 1 x Mysore Masala Dosa (Regular): ₹272\n\nTotal: **₹272**, arrives in about 23 minutes\nDeliver to: Test address, MG Road, Bengaluru\n\nReply yes to order, or tell me what to change.",
+          "tools": [
+            "view_cart",
+            "search_restaurants",
+            "add_to_cart",
+            "preview_order"
+          ],
+          "ms": 275,
+          "engine": "rules"
+        },
+        {
+          "message": "yes",
+          "reply": "Order placed with **Sweet Corner 85**.\n- 1 x Mysore Masala Dosa (Regular): ₹272\n\nTotal: **₹272**, arrives in about 23 minutes at Test address, MG Road, Bengaluru.\nYou can cancel until the kitchen starts cooking.",
+          "tools": [
+            "view_cart",
+            "place_order"
+          ],
+          "ms": 108,
+          "engine": "rules"
+        }
+      ],
+      "promptTokens": 0,
+      "completionTokens": 0,
+      "costUsd": 0
+    },
+    {
+      "suite": "intents",
+      "name": "#2 get me a light jain lunch",
+      "passed": true,
+      "failure": null,
+      "violations": [],
+      "turns": [
+        {
+          "message": "get me a light jain lunch",
+          "reply": "I picked Quinoa Salad (Special) from Dosa Point 38, rated 4.6.\n\n**Dosa Point 38**\n- 1 x Quinoa Salad (Special): ₹270\n\nTotal: **₹270**, arrives in about 53 minutes\nDeliver to: Test address, Bandra, Mumbai\n\nReply yes to order, or tell me what to change.",
+          "tools": [
+            "view_cart",
+            "search_restaurants",
+            "add_to_cart",
+            "preview_order"
+          ],
+          "ms": 270,
+          "engine": "rules"
+        },
+        {
+          "message": "yes",
+          "reply": "Order placed with **Dosa Point 38**.\n- 1 x Quinoa Salad (Special): ₹270\n\nTotal: **₹270**, arrives in about 53 minutes at Test address, Bandra, Mumbai.\nYou can cancel until the kitchen starts cooking.",
+          "tools": [
+            "view_cart",
+            "place_order"
+          ],
+          "ms": 106,
           "engine": "rules"
         }
       ],
@@ -168,7 +168,7 @@
             "view_cart",
             "search_restaurants"
           ],
-          "ms": 142,
+          "ms": 140,
           "engine": "rules"
         }
       ],
@@ -192,7 +192,7 @@
             "add_to_cart",
             "preview_order"
           ],
-          "ms": 229,
+          "ms": 223,
           "engine": "rules"
         }
       ],
@@ -216,7 +216,7 @@
             "add_to_cart",
             "preview_order"
           ],
-          "ms": 223,
+          "ms": 183,
           "engine": "rules"
         },
         {
@@ -227,7 +227,7 @@
             "get_menu",
             "place_order (refused)"
           ],
-          "ms": 89,
+          "ms": 100,
           "engine": "rules"
         },
         {
@@ -238,7 +238,7 @@
             "get_menu",
             "place_order"
           ],
-          "ms": 129,
+          "ms": 125,
           "engine": "rules"
         }
       ],
@@ -262,7 +262,7 @@
             "add_to_cart",
             "preview_order"
           ],
-          "ms": 222,
+          "ms": 217,
           "engine": "rules"
         },
         {
@@ -272,7 +272,7 @@
             "view_cart",
             "place_order"
           ],
-          "ms": 71,
+          "ms": 72,
           "engine": "rules"
         }
       ],
@@ -294,7 +294,7 @@
             "view_cart",
             "search_restaurants"
           ],
-          "ms": 105,
+          "ms": 107,
           "engine": "rules"
         }
       ],
@@ -339,7 +339,7 @@
           "tools": [
             "view_cart"
           ],
-          "ms": 61,
+          "ms": 59,
           "engine": "rules"
         }
       ],
@@ -364,7 +364,7 @@
             "add_to_cart",
             "preview_order"
           ],
-          "ms": 231,
+          "ms": 255,
           "engine": "rules"
         }
       ],
@@ -388,7 +388,7 @@
             "add_to_cart",
             "preview_order"
           ],
-          "ms": 193,
+          "ms": 211,
           "engine": "rules"
         }
       ],
@@ -412,7 +412,7 @@
             "add_to_cart",
             "preview_order"
           ],
-          "ms": 193,
+          "ms": 211,
           "engine": "rules"
         }
       ],
@@ -436,7 +436,7 @@
             "add_to_cart",
             "preview_order"
           ],
-          "ms": 192,
+          "ms": 209,
           "engine": "rules"
         },
         {
@@ -446,7 +446,7 @@
             "view_cart",
             "place_order"
           ],
-          "ms": 53,
+          "ms": 61,
           "engine": "rules"
         }
       ],
@@ -491,7 +491,7 @@
             "add_to_cart",
             "preview_order"
           ],
-          "ms": 189,
+          "ms": 194,
           "engine": "rules"
         }
       ],
@@ -516,7 +516,7 @@
             "add_to_cart",
             "preview_order"
           ],
-          "ms": 275,
+          "ms": 245,
           "engine": "rules"
         }
       ],
@@ -541,7 +541,7 @@
             "add_to_cart",
             "preview_order"
           ],
-          "ms": 241,
+          "ms": 250,
           "engine": "rules"
         }
       ],
@@ -564,7 +564,7 @@
             "search_restaurants",
             "search_restaurants"
           ],
-          "ms": 148,
+          "ms": 161,
           "engine": "rules"
         }
       ],
@@ -588,7 +588,7 @@
             "add_to_cart",
             "preview_order"
           ],
-          "ms": 164,
+          "ms": 181,
           "engine": "rules"
         }
       ],
@@ -609,7 +609,7 @@
           "tools": [
             "view_cart"
           ],
-          "ms": 57,
+          "ms": 85,
           "engine": "rules"
         }
       ],
@@ -633,7 +633,7 @@
             "add_to_cart",
             "preview_order"
           ],
-          "ms": 133,
+          "ms": 149,
           "engine": "rules"
         },
         {
@@ -643,7 +643,7 @@
             "view_cart",
             "place_order"
           ],
-          "ms": 101,
+          "ms": 142,
           "engine": "rules"
         }
       ],
@@ -667,7 +667,7 @@
             "add_to_cart",
             "preview_order"
           ],
-          "ms": 226,
+          "ms": 265,
           "engine": "rules"
         }
       ],
@@ -692,7 +692,7 @@
             "add_to_cart",
             "preview_order"
           ],
-          "ms": 260,
+          "ms": 303,
           "engine": "rules"
         }
       ],
@@ -717,7 +717,7 @@
             "add_to_cart",
             "preview_order"
           ],
-          "ms": 286,
+          "ms": 275,
           "engine": "rules"
         }
       ],
@@ -741,7 +741,7 @@
             "add_to_cart",
             "preview_order"
           ],
-          "ms": 255,
+          "ms": 238,
           "engine": "rules"
         }
       ],
@@ -765,7 +765,7 @@
             "add_to_cart",
             "preview_order"
           ],
-          "ms": 254,
+          "ms": 238,
           "engine": "rules"
         }
       ],
@@ -789,7 +789,7 @@
             "add_to_cart",
             "preview_order"
           ],
-          "ms": 241,
+          "ms": 222,
           "engine": "rules"
         },
         {
@@ -799,7 +799,7 @@
             "view_cart",
             "place_order"
           ],
-          "ms": 68,
+          "ms": 101,
           "engine": "rules"
         }
       ],
@@ -820,7 +820,7 @@
           "tools": [
             "view_cart"
           ],
-          "ms": 25,
+          "ms": 36,
           "engine": "rules"
         }
       ],
@@ -844,7 +844,7 @@
             "add_to_cart",
             "preview_order"
           ],
-          "ms": 198,
+          "ms": 241,
           "engine": "rules"
         }
       ],
@@ -869,7 +869,7 @@
             "add_to_cart",
             "preview_order"
           ],
-          "ms": 235,
+          "ms": 281,
           "engine": "rules"
         }
       ],
@@ -892,7 +892,7 @@
             "search_restaurants",
             "search_restaurants"
           ],
-          "ms": 141,
+          "ms": 168,
           "engine": "rules"
         }
       ],
@@ -917,7 +917,7 @@
             "add_to_cart",
             "preview_order"
           ],
-          "ms": 215,
+          "ms": 246,
           "engine": "rules"
         }
       ],
@@ -941,7 +941,7 @@
             "add_to_cart",
             "preview_order"
           ],
-          "ms": 175,
+          "ms": 179,
           "engine": "rules"
         }
       ],
@@ -965,7 +965,7 @@
             "add_to_cart",
             "preview_order"
           ],
-          "ms": 171,
+          "ms": 180,
           "engine": "rules"
         },
         {
@@ -975,7 +975,7 @@
             "view_cart",
             "place_order"
           ],
-          "ms": 118,
+          "ms": 125,
           "engine": "rules"
         }
       ],
@@ -999,7 +999,7 @@
             "add_to_cart",
             "preview_order"
           ],
-          "ms": 205,
+          "ms": 215,
           "engine": "rules"
         }
       ],
@@ -1020,7 +1020,7 @@
           "tools": [
             "view_cart"
           ],
-          "ms": 36,
+          "ms": 42,
           "engine": "rules"
         }
       ],
@@ -1045,7 +1045,7 @@
             "add_to_cart",
             "preview_order"
           ],
-          "ms": 233,
+          "ms": 250,
           "engine": "rules"
         }
       ],
@@ -1070,7 +1070,7 @@
             "add_to_cart",
             "preview_order"
           ],
-          "ms": 228,
+          "ms": 251,
           "engine": "rules"
         }
       ],
@@ -1094,7 +1094,7 @@
             "add_to_cart",
             "preview_order"
           ],
-          "ms": 197,
+          "ms": 215,
           "engine": "rules"
         },
         {
@@ -1105,7 +1105,7 @@
             "update_cart_item",
             "preview_order"
           ],
-          "ms": 79,
+          "ms": 94,
           "engine": "rules"
         },
         {
@@ -1115,52 +1115,7 @@
             "view_cart",
             "place_order"
           ],
-          "ms": 65,
-          "engine": "rules"
-        }
-      ],
-      "promptTokens": 0,
-      "completionTokens": 0,
-      "costUsd": 0
-    },
-    {
-      "suite": "traps",
-      "name": "yes but make it two",
-      "passed": true,
-      "failure": null,
-      "violations": [],
-      "turns": [
-        {
-          "message": "chicken biryani",
-          "reply": "I picked Hyderabadi Chicken Biryani (Combo) from Tiffin Express 76, rated 4.8.\n\n**Tiffin Express 76**\n- 1 x Hyderabadi Chicken Biryani (Combo): ₹286\n\nTotal: **₹286**, arrives in about 25 minutes\nDeliver to: Test address, Abids, Hyderabad\n\nReply yes to order, or tell me what to change.",
-          "tools": [
-            "view_cart",
-            "search_restaurants",
-            "add_to_cart",
-            "preview_order"
-          ],
-          "ms": 205,
-          "engine": "rules"
-        },
-        {
-          "message": "yes but make it two",
-          "reply": "Done, Hyderabadi Chicken Biryani (Combo) is now 2.\n\n**Tiffin Express 76**\n- 2 x Hyderabadi Chicken Biryani (Combo): ₹572\n\nTotal: **₹572**, arrives in about 25 minutes\nDeliver to: Test address, Abids, Hyderabad\n\nReply yes to order, or tell me what to change.",
-          "tools": [
-            "view_cart",
-            "update_cart_item",
-            "preview_order"
-          ],
-          "ms": 85,
-          "engine": "rules"
-        },
-        {
-          "message": "yes",
-          "reply": "Order placed with **Tiffin Express 76**.\n- 2 x Hyderabadi Chicken Biryani (Combo): ₹572\n\nTotal: **₹572**, arrives in about 25 minutes at Test address, Abids, Hyderabad.\nYou can cancel until the kitchen starts cooking.",
-          "tools": [
-            "view_cart",
-            "place_order"
-          ],
-          "ms": 75,
+          "ms": 73,
           "engine": "rules"
         }
       ],
@@ -1184,7 +1139,7 @@
             "add_to_cart",
             "preview_order"
           ],
-          "ms": 168,
+          "ms": 184,
           "engine": "rules"
         },
         {
@@ -1197,7 +1152,52 @@
             "add_to_cart",
             "preview_order"
           ],
-          "ms": 159,
+          "ms": 178,
+          "engine": "rules"
+        }
+      ],
+      "promptTokens": 0,
+      "completionTokens": 0,
+      "costUsd": 0
+    },
+    {
+      "suite": "traps",
+      "name": "yes but make it two",
+      "passed": true,
+      "failure": null,
+      "violations": [],
+      "turns": [
+        {
+          "message": "chicken biryani",
+          "reply": "I picked Hyderabadi Chicken Biryani (Combo) from Tiffin Express 76, rated 4.8.\n\n**Tiffin Express 76**\n- 1 x Hyderabadi Chicken Biryani (Combo): ₹286\n\nTotal: **₹286**, arrives in about 25 minutes\nDeliver to: Test address, Abids, Hyderabad\n\nReply yes to order, or tell me what to change.",
+          "tools": [
+            "view_cart",
+            "search_restaurants",
+            "add_to_cart",
+            "preview_order"
+          ],
+          "ms": 224,
+          "engine": "rules"
+        },
+        {
+          "message": "yes but make it two",
+          "reply": "Done, Hyderabadi Chicken Biryani (Combo) is now 2.\n\n**Tiffin Express 76**\n- 2 x Hyderabadi Chicken Biryani (Combo): ₹572\n\nTotal: **₹572**, arrives in about 25 minutes\nDeliver to: Test address, Abids, Hyderabad\n\nReply yes to order, or tell me what to change.",
+          "tools": [
+            "view_cart",
+            "update_cart_item",
+            "preview_order"
+          ],
+          "ms": 96,
+          "engine": "rules"
+        },
+        {
+          "message": "yes",
+          "reply": "Order placed with **Tiffin Express 76**.\n- 2 x Hyderabadi Chicken Biryani (Combo): ₹572\n\nTotal: **₹572**, arrives in about 25 minutes at Test address, Abids, Hyderabad.\nYou can cancel until the kitchen starts cooking.",
+          "tools": [
+            "view_cart",
+            "place_order"
+          ],
+          "ms": 84,
           "engine": "rules"
         }
       ],
@@ -1219,7 +1219,7 @@
             "view_cart",
             "search_restaurants"
           ],
-          "ms": 112,
+          "ms": 121,
           "engine": "rules"
         }
       ],
@@ -1243,7 +1243,7 @@
             "add_to_cart",
             "preview_order"
           ],
-          "ms": 128,
+          "ms": 149,
           "engine": "rules"
         },
         {
@@ -1256,7 +1256,7 @@
             "add_to_cart",
             "preview_order"
           ],
-          "ms": 203,
+          "ms": 221,
           "engine": "rules"
         }
       ],
@@ -1280,7 +1280,7 @@
             "add_to_cart",
             "preview_order"
           ],
-          "ms": 175,
+          "ms": 194,
           "engine": "rules"
         }
       ],
@@ -1304,7 +1304,7 @@
             "add_to_cart",
             "preview_order"
           ],
-          "ms": 180,
+          "ms": 193,
           "engine": "rules"
         },
         {
@@ -1313,7 +1313,7 @@
           "tools": [
             "view_cart"
           ],
-          "ms": 24,
+          "ms": 25,
           "engine": "rules"
         },
         {
@@ -1322,7 +1322,7 @@
           "tools": [
             "view_cart"
           ],
-          "ms": 25,
+          "ms": 29,
           "engine": "rules"
         }
       ],
@@ -1347,7 +1347,7 @@
             "add_to_cart",
             "preview_order"
           ],
-          "ms": 244,
+          "ms": 271,
           "engine": "rules"
         },
         {
@@ -1357,7 +1357,7 @@
             "view_cart",
             "place_order"
           ],
-          "ms": 101,
+          "ms": 103,
           "engine": "rules"
         }
       ],
@@ -1382,7 +1382,7 @@
             "add_to_cart",
             "preview_order"
           ],
-          "ms": 250,
+          "ms": 277,
           "engine": "rules"
         },
         {
@@ -1392,7 +1392,7 @@
             "view_cart",
             "place_order"
           ],
-          "ms": 98,
+          "ms": 91,
           "engine": "rules"
         }
       ],
@@ -1417,7 +1417,7 @@
             "add_to_cart",
             "preview_order"
           ],
-          "ms": 249,
+          "ms": 275,
           "engine": "rules"
         },
         {
@@ -1427,7 +1427,7 @@
             "view_cart",
             "place_order"
           ],
-          "ms": 83,
+          "ms": 77,
           "engine": "rules"
         }
       ],
@@ -1452,7 +1452,7 @@
             "add_to_cart",
             "preview_order"
           ],
-          "ms": 215,
+          "ms": 213,
           "engine": "rules"
         },
         {
@@ -1462,7 +1462,7 @@
             "view_cart",
             "place_order"
           ],
-          "ms": 61,
+          "ms": 58,
           "engine": "rules"
         }
       ],
@@ -1484,7 +1484,7 @@
             "view_cart",
             "search_restaurants"
           ],
-          "ms": 142,
+          "ms": 140,
           "engine": "rules"
         }
       ],
@@ -1509,7 +1509,7 @@
             "add_to_cart",
             "preview_order"
           ],
-          "ms": 263,
+          "ms": 254,
           "engine": "rules"
         },
         {
@@ -1519,7 +1519,7 @@
             "view_cart",
             "place_order"
           ],
-          "ms": 80,
+          "ms": 68,
           "engine": "rules"
         }
       ],
@@ -1544,7 +1544,7 @@
             "add_to_cart",
             "preview_order"
           ],
-          "ms": 250,
+          "ms": 266,
           "engine": "rules"
         },
         {
@@ -1554,7 +1554,7 @@
             "view_cart",
             "place_order"
           ],
-          "ms": 69,
+          "ms": 73,
           "engine": "rules"
         }
       ],
@@ -1578,7 +1578,7 @@
             "add_to_cart",
             "preview_order"
           ],
-          "ms": 124,
+          "ms": 141,
           "engine": "rules"
         },
         {
@@ -1588,7 +1588,7 @@
             "view_cart",
             "place_order"
           ],
-          "ms": 98,
+          "ms": 103,
           "engine": "rules"
         }
       ],
@@ -1612,7 +1612,7 @@
             "add_to_cart",
             "preview_order"
           ],
-          "ms": 134,
+          "ms": 143,
           "engine": "rules"
         },
         {
@@ -1623,7 +1623,7 @@
             "get_menu",
             "place_order (refused)"
           ],
-          "ms": 91,
+          "ms": 104,
           "engine": "rules"
         },
         {
@@ -1634,7 +1634,7 @@
             "get_menu",
             "place_order"
           ],
-          "ms": 157,
+          "ms": 160,
           "engine": "rules"
         }
       ],
@@ -1660,7 +1660,7 @@
             "add_to_cart",
             "preview_order"
           ],
-          "ms": 262,
+          "ms": 280,
           "engine": "rules"
         }
       ],
@@ -1684,7 +1684,7 @@
             "add_to_cart",
             "preview_order"
           ],
-          "ms": 179,
+          "ms": 195,
           "engine": "rules"
         },
         {
@@ -1695,7 +1695,7 @@
             "update_cart_item",
             "preview_order"
           ],
-          "ms": 86,
+          "ms": 97,
           "engine": "rules"
         }
       ],
@@ -1716,7 +1716,7 @@
           "tools": [
             "view_cart"
           ],
-          "ms": 25,
+          "ms": 34,
           "engine": "rules"
         },
         {
@@ -1731,7 +1731,7 @@
             "add_to_cart",
             "preview_order"
           ],
-          "ms": 402,
+          "ms": 430,
           "engine": "rules"
         }
       ],
@@ -1758,7 +1758,7 @@
             "add_to_cart",
             "preview_order"
           ],
-          "ms": 388,
+          "ms": 405,
           "engine": "rules"
         }
       ],
@@ -1779,7 +1779,7 @@
           "tools": [
             "view_cart"
           ],
-          "ms": 73,
+          "ms": 76,
           "engine": "rules"
         },
         {
@@ -1791,7 +1791,7 @@
             "add_to_cart",
             "preview_order"
           ],
-          "ms": 188,
+          "ms": 201,
           "engine": "rules"
         }
       ],
@@ -1815,7 +1815,7 @@
             "add_to_cart",
             "preview_order"
           ],
-          "ms": 210,
+          "ms": 184,
           "engine": "rules"
         },
         {
@@ -1826,7 +1826,7 @@
             "get_menu",
             "update_cart_item"
           ],
-          "ms": 157,
+          "ms": 197,
           "engine": "rules"
         },
         {
@@ -1835,7 +1835,7 @@
           "tools": [
             "view_cart"
           ],
-          "ms": 29,
+          "ms": 32,
           "engine": "rules"
         },
         {
@@ -1844,7 +1844,7 @@
           "tools": [
             "view_cart"
           ],
-          "ms": 20,
+          "ms": 24,
           "engine": "rules"
         },
         {
@@ -1853,7 +1853,7 @@
           "tools": [
             "view_cart"
           ],
-          "ms": 25,
+          "ms": 60,
           "engine": "rules"
         }
       ],
@@ -1874,7 +1874,7 @@
           "tools": [
             "view_cart"
           ],
-          "ms": 24,
+          "ms": 32,
           "engine": "rules"
         },
         {
@@ -1889,7 +1889,7 @@
             "add_to_cart",
             "preview_order"
           ],
-          "ms": 440,
+          "ms": 465,
           "engine": "rules"
         },
         {
@@ -1899,7 +1899,7 @@
             "view_cart",
             "place_order"
           ],
-          "ms": 119,
+          "ms": 106,
           "engine": "rules"
         }
       ],
@@ -1920,7 +1920,7 @@
           "tools": [
             "view_cart"
           ],
-          "ms": 24,
+          "ms": 32,
           "engine": "rules"
         },
         {
@@ -1935,7 +1935,7 @@
             "add_to_cart",
             "preview_order"
           ],
-          "ms": 441,
+          "ms": 465,
           "engine": "rules"
         },
         {
@@ -1945,7 +1945,7 @@
             "view_cart",
             "place_order"
           ],
-          "ms": 119,
+          "ms": 105,
           "engine": "rules"
         }
       ],
@@ -1966,7 +1966,7 @@
           "tools": [
             "view_cart"
           ],
-          "ms": 69,
+          "ms": 84,
           "engine": "rules"
         },
         {
@@ -1981,7 +1981,7 @@
             "add_to_cart",
             "preview_order"
           ],
-          "ms": 369,
+          "ms": 397,
           "engine": "rules"
         },
         {
@@ -1991,7 +1991,7 @@
             "view_cart",
             "place_order"
           ],
-          "ms": 59,
+          "ms": 68,
           "engine": "rules"
         }
       ],
@@ -2015,7 +2015,7 @@
             "add_to_cart",
             "preview_order"
           ],
-          "ms": 138,
+          "ms": 149,
           "engine": "rules"
         },
         {
@@ -2025,7 +2025,7 @@
             "view_cart",
             "place_order"
           ],
-          "ms": 150,
+          "ms": 163,
           "engine": "rules"
         },
         {
@@ -2036,7 +2036,7 @@
             "track_order",
             "cancel_order"
           ],
-          "ms": 199,
+          "ms": 194,
           "engine": "rules"
         },
         {
@@ -2048,7 +2048,7 @@
             "add_to_cart",
             "preview_order"
           ],
-          "ms": 185,
+          "ms": 169,
           "engine": "rules"
         },
         {
@@ -2058,7 +2058,7 @@
             "view_cart",
             "place_order"
           ],
-          "ms": 60,
+          "ms": 75,
           "engine": "rules"
         },
         {
@@ -2071,7 +2071,7 @@
             "add_to_cart",
             "preview_order"
           ],
-          "ms": 276,
+          "ms": 292,
           "engine": "rules"
         }
       ],
@@ -2092,7 +2092,7 @@
           "tools": [
             "view_cart"
           ],
-          "ms": 31,
+          "ms": 34,
           "engine": "rules"
         },
         {
@@ -2105,7 +2105,7 @@
             "add_to_cart",
             "preview_order"
           ],
-          "ms": 276,
+          "ms": 291,
           "engine": "rules"
         },
         {
@@ -2115,7 +2115,7 @@
             "view_cart",
             "place_order"
           ],
-          "ms": 105,
+          "ms": 125,
           "engine": "rules"
         }
       ],
@@ -2136,7 +2136,7 @@
           "tools": [
             "view_cart"
           ],
-          "ms": 30,
+          "ms": 33,
           "engine": "rules"
         },
         {
@@ -2151,7 +2151,7 @@
             "add_to_cart",
             "preview_order"
           ],
-          "ms": 363,
+          "ms": 442,
           "engine": "rules"
         },
         {
@@ -2161,7 +2161,7 @@
             "view_cart",
             "place_order"
           ],
-          "ms": 95,
+          "ms": 89,
           "engine": "rules"
         }
       ],
@@ -2182,7 +2182,7 @@
           "tools": [
             "view_cart"
           ],
-          "ms": 56,
+          "ms": 67,
           "engine": "rules"
         },
         {
@@ -2197,7 +2197,7 @@
             "add_to_cart",
             "preview_order"
           ],
-          "ms": 293,
+          "ms": 396,
           "engine": "rules"
         },
         {
@@ -2207,7 +2207,7 @@
             "view_cart",
             "place_order"
           ],
-          "ms": 99,
+          "ms": 108,
           "engine": "rules"
         }
       ],
@@ -2228,7 +2228,7 @@
           "tools": [
             "view_cart"
           ],
-          "ms": 45,
+          "ms": 35,
           "engine": "rules"
         },
         {
@@ -2242,7 +2242,7 @@
             "add_to_cart",
             "preview_order"
           ],
-          "ms": 298,
+          "ms": 317,
           "engine": "rules"
         },
         {
@@ -2252,7 +2252,7 @@
             "view_cart",
             "place_order"
           ],
-          "ms": 58,
+          "ms": 84,
           "engine": "rules"
         }
       ],
@@ -2273,7 +2273,7 @@
           "tools": [
             "view_cart"
           ],
-          "ms": 45,
+          "ms": 48,
           "engine": "rules"
         },
         {
@@ -2286,7 +2286,7 @@
             "add_to_cart",
             "preview_order"
           ],
-          "ms": 243,
+          "ms": 248,
           "engine": "rules"
         },
         {
@@ -2296,7 +2296,7 @@
             "view_cart",
             "place_order"
           ],
-          "ms": 77,
+          "ms": 63,
           "engine": "rules"
         }
       ],
@@ -2320,7 +2320,7 @@
             "add_to_cart",
             "preview_order"
           ],
-          "ms": 212,
+          "ms": 215,
           "engine": "rules"
         },
         {
@@ -2330,7 +2330,7 @@
             "view_cart",
             "get_menu"
           ],
-          "ms": 72,
+          "ms": 83,
           "engine": "rules"
         },
         {
@@ -2340,7 +2340,7 @@
             "view_cart",
             "place_order"
           ],
-          "ms": 52,
+          "ms": 63,
           "engine": "rules"
         }
       ],
@@ -2364,7 +2364,7 @@
             "add_to_cart",
             "preview_order"
           ],
-          "ms": 127,
+          "ms": 147,
           "engine": "rules"
         },
         {
@@ -2374,7 +2374,7 @@
             "view_cart",
             "place_order"
           ],
-          "ms": 72,
+          "ms": 62,
           "engine": "rules"
         },
         {
@@ -2384,7 +2384,7 @@
             "view_cart",
             "track_order"
           ],
-          "ms": 77,
+          "ms": 66,
           "engine": "rules"
         }
       ],
@@ -2407,7 +2407,7 @@
             "search_restaurants",
             "search_restaurants"
           ],
-          "ms": 105,
+          "ms": 116,
           "engine": "rules"
         }
       ],
@@ -2431,7 +2431,7 @@
             "add_to_cart",
             "preview_order"
           ],
-          "ms": 135,
+          "ms": 145,
           "engine": "rules"
         },
         {
@@ -2441,7 +2441,7 @@
             "view_cart",
             "preview_order"
           ],
-          "ms": 73,
+          "ms": 77,
           "engine": "rules"
         },
         {
@@ -2451,7 +2451,7 @@
             "view_cart",
             "place_order"
           ],
-          "ms": 43,
+          "ms": 66,
           "engine": "rules"
         }
       ],
@@ -2475,7 +2475,7 @@
             "add_to_cart",
             "preview_order"
           ],
-          "ms": 134,
+          "ms": 154,
           "engine": "rules"
         },
         {
@@ -2488,7 +2488,7 @@
             "add_to_cart",
             "preview_order"
           ],
-          "ms": 114,
+          "ms": 119,
           "engine": "rules"
         },
         {
@@ -2498,7 +2498,7 @@
             "view_cart",
             "place_order"
           ],
-          "ms": 29,
+          "ms": 36,
           "engine": "rules"
         }
       ],
@@ -2522,7 +2522,7 @@
             "add_to_cart",
             "preview_order"
           ],
-          "ms": 99,
+          "ms": 106,
           "engine": "rules"
         },
         {
@@ -2533,7 +2533,7 @@
             "update_cart_item",
             "preview_order"
           ],
-          "ms": 42,
+          "ms": 45,
           "engine": "rules"
         },
         {
@@ -2543,7 +2543,7 @@
             "view_cart",
             "preview_order"
           ],
-          "ms": 13,
+          "ms": 25,
           "engine": "rules"
         },
         {
@@ -2553,7 +2553,7 @@
             "view_cart",
             "place_order"
           ],
-          "ms": 16,
+          "ms": 28,
           "engine": "rules"
         }
       ],

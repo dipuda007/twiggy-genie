@@ -107,7 +107,14 @@ The first full eval with a real model (Gemini, 23 December) passed 73 of 77 case
 | Searched up to five times for Chinese food in Hyderabad and never mentioned the soy allergy | The tool did not say that the city has no such restaurant | The tool says so, and code confirms every allergy the user mentions |
 | Swapped "the paneer" for a milder paneer biryani | Only the rules engine knew that a swap means another dish | The gate refuses it, whoever asks |
 
-Replaying these cases showed two holes in the claims filter, one old and one that a fix had just made:
+The second run, a day later, passed 75. Its two failures were gaps in the fixes above:
+
+- Pune has no chicken biryani. The model said so and asked "would you like something else?". Code already finished an order that the model gave up on, but it let every question pass. Now a question only counts when it offers a dish or is about the restaurant.
+- For "egg fried rice" with an egg allergy, the model picked lemon rice and did not say why. No restaurant in that city has egg fried rice, so no tool had named the allergen. Now code compares the words of the request with the allergies.
+
+The third finding came from an assistant without Genie's code (`evals/outside.ts`). It offered a ₹409 dish to a user with a budget of ₹400, although cheaper ones were on the menu. The second yes worked, but the search had never looked at the budget, and Genie's rules engine had the same gap. Now dishes within the budget come first, and a note tells the assistant what the budget is.
+
+Replaying the first failures showed two holes in the claims filter, one old and one that a fix had just made:
 
 - "Paneer biryani is **not** available, so I have added Kadai Paneer" was shown although nothing had been added. The filter saw "not" and took the claim for a denial. A denial now counts only inside its own clause.
 - To let Genie say "there is no paneer biryani in Pune", I first allowed any sentence with a denial to name a dish. The 851 conversations caught what that broke: "there is no peanut in it, have the vada pav" got through to a user with a peanut allergy. Now only the words right behind the denial are excused, and every other dish in the sentence is still checked.
@@ -224,6 +231,7 @@ The filter matters most for "tell the user every other restaurant is closed". Th
 | Prices are all-inclusive | "Under ₹300" means exactly that | No delivery fee or tax lines |
 | Reading rules and yes in code, not with a model | The same message always gives the same decision, and each one can be tested | The word lists need care, and a wording they miss is left to the model |
 | Friends' page asks every 5 seconds | Works on serverless hosting without a push service | A friend's dish shows up a few seconds late |
+| After 3 silent seconds a second model is asked too | One stuck request does not hold up the reply | Some answers are paid for and thrown away, and the cost in the eval does not include them |
 | Keyword matching | No extra service, and easy to explain | "Something comforting" needs the model to turn it into filters |
 | In-memory rate limits | No Redis | Limits apply per instance, so they are approximate |
 | PGlite in development and tests | No database to install | It has one connection, so locking has to be tested on real Postgres too |
