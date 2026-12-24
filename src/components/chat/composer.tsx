@@ -1,6 +1,6 @@
 "use client";
 
-import { type ReactNode, type Ref, useState } from "react";
+import { type ReactNode, type Ref, useEffect, useEffectEvent, useState } from "react";
 import type { ChatState } from "@/lib/client/chat-state";
 import { type VoiceLanguage, useSpeechInput } from "@/lib/client/use-voice";
 import { Icon } from "../ui/icons";
@@ -13,26 +13,43 @@ type Props = {
   inputRef: Ref<HTMLTextAreaElement>;
   placeholder: string;
   phase: ChatState["phase"];
+  /** A bill waits for a yes. */
+  hasOpenBill: boolean;
   onSend: (text: string) => void;
   onStop: () => void;
   /** Extra controls next to the mic. */
   children: ReactNode;
 };
 
-export function Composer({ inputRef, placeholder, phase, onSend, onStop, children }: Props) {
+export function Composer({ inputRef, placeholder, phase, hasOpenBill, onSend, onStop, children }: Props) {
   const [draft, setDraft] = useState("");
   const [language, setLanguage] = useState<VoiceLanguage>("en-IN");
   // Speech lands in the box, not in the chat, so a misheard word can be fixed before sending.
   const speech = useSpeechInput(setDraft);
 
-  const canSend = phase === "ready" && draft.trim() !== "";
+  /** Enter was pressed before the chat had loaded. The message goes out as soon as it can. */
+  const [isWaiting, setIsWaiting] = useState(false);
+
+  const canSend = (phase === "ready" || phase === "loading") && draft.trim() !== "";
 
   function submit() {
     if (!canSend) return;
     speech.stop();
+    setIsWaiting(phase === "loading");
+    if (phase === "loading") return;
     onSend(draft.trim());
     setDraft("");
   }
+
+  const sendWaiting = useEffectEvent(() => {
+    if (!isWaiting) return;
+    // A yes that was typed before the bill was on the screen must not confirm it.
+    if (hasOpenBill) setIsWaiting(false);
+    else submit();
+  });
+  useEffect(() => {
+    if (phase === "ready") sendWaiting();
+  }, [phase]);
 
   return (
     <form
@@ -51,7 +68,10 @@ export function Composer({ inputRef, placeholder, phase, onSend, onStop, childre
         placeholder={speech.listening ? "Listening" : placeholder}
         maxLength={MAX_LENGTH}
         value={draft}
-        onChange={(event) => setDraft(event.target.value)}
+        onChange={(event) => {
+          setDraft(event.target.value);
+          setIsWaiting(false);
+        }}
         onKeyDown={(event) => {
           // While an Indian-language keyboard is composing, Enter picks a word.
           if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
@@ -81,7 +101,7 @@ export function Composer({ inputRef, placeholder, phase, onSend, onStop, childre
             <Icon name="stop" />
           </button>
         ) : (
-          <button type="submit" aria-label="Send" disabled={!canSend} className={ROUND}>
+          <button type="submit" aria-label="Send" disabled={!canSend || isWaiting} className={ROUND}>
             <Icon name="send" />
           </button>
         )}

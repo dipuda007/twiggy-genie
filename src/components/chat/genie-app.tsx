@@ -75,6 +75,7 @@ export function GenieApp() {
             inputRef={input}
             placeholder={placeholder}
             phase={state.phase}
+            hasOpenBill={state.pending !== null}
             onSend={send}
             onStop={chat.stop}
           >
