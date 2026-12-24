@@ -3,6 +3,7 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import type { CartView } from "@/server/mcp/schemas";
 import { api, errorText } from "./api";
+import { newestWins } from "./newest-wins";
 
 /** How often to look for dishes that friends added to a group order. */
 const FRIENDS_POLL_MS = 5000;
@@ -16,19 +17,16 @@ export function useCart(onEdited: () => void) {
   const [error, setError] = useState<string | null>(null);
   // One change at a time, so quick taps cannot arrive at the server out of order.
   const saving = useRef(false);
-  /** Goes up with every newer cart, so a slow refresh cannot bring back an older one. */
-  const version = useRef(0);
+  const [order] = useState(newestWins);
 
-  function show(newer: CartView) {
-    version.current++;
-    setCart(newer);
+  function show(newer: CartView, turn = order.next()) {
+    if (order.accepts(turn)) setCart(newer);
   }
 
   async function refresh() {
-    const started = version.current;
+    const turn = order.next();
     try {
-      const fresh = await api<CartView>("/api/cart");
-      if (version.current === started) show(fresh);
+      show(await api<CartView>("/api/cart"), turn);
       setError(null);
     } catch (e) {
       setError(errorText(e));
@@ -68,7 +66,7 @@ export function useCart(onEdited: () => void) {
   return {
     cart,
     error,
-    show,
+    show: (newer: CartView) => show(newer),
     refresh,
     /** Quantity 0 removes the dish. */
     setQuantity: (dishId: string, quantity: number) => change(`/api/cart/items/${dishId}`, "PATCH", { quantity }),

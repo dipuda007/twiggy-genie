@@ -5,6 +5,7 @@ import { readEvents } from "@/lib/client/api";
 import { chatReducer } from "@/lib/client/chat-reducer";
 import { type ChatState, type Snapshot, initialChat } from "@/lib/client/chat-state";
 import { CITY_CUISINES, DISHES, SLOTS, examplesFor, ideasAt } from "@/lib/client/ideas";
+import { newestWins } from "@/lib/client/newest-wins";
 import type { Profile } from "@/lib/client/types";
 import type { ChatEvent, ChatMessage, PendingConfirmation } from "@/server/agent/events";
 import { KNOWN_ALLERGENS } from "@/server/domain/allergens";
@@ -164,5 +165,19 @@ describe("suggested messages", () => {
     const texts = (hasOrders: boolean) => examplesFor(profile("Pune"), hasOrders).map(({ text }) => text);
     expect(texts(false)).not.toContain("My usual");
     expect(texts(true)).toContain("My usual");
+  });
+});
+
+describe("answers that arrive out of order", () => {
+  it("shows the newer cart although the older one arrived first", () => {
+    const order = newestWins();
+    const [beforeTheOrder, afterTheOrder] = [order.next(), order.next()];
+    expect([order.accepts(beforeTheOrder), order.accepts(afterTheOrder)]).toEqual([true, true]);
+  });
+
+  it("does not bring back an older cart", () => {
+    const order = newestWins();
+    const [slow, fast] = [order.next(), order.next()];
+    expect([order.accepts(fast), order.accepts(slow)]).toEqual([true, false]);
   });
 });
