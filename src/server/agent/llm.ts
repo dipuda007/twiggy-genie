@@ -26,7 +26,9 @@ export type Usage = { promptTokens: number; completionTokens: number; costUsd: n
 export class LlmUnavailable extends Error {}
 
 const CALL_TIMEOUT_MS = 20_000;
-/** A provider that has not begun to answer by then is overloaded, and the next one is faster than waiting. */
+/** Most answers begin within 2 seconds. After this silence a second model of the same service is asked as well. */
+const PATIENCE_MS = 3_000;
+/** A provider that has not begun to answer by then is overloaded. */
 const FIRST_BYTE_MS = 8_000;
 
 type ToolCallDelta = Omit<Partial<ToolCall>, "function"> & { index?: number; function?: { name?: string; arguments?: string } };
@@ -39,6 +41,10 @@ type Chunk = {
   error?: unknown;
 };
 
+/** One request on its way. `answer` rejects when the provider failed, after it was dropped. */
+type Attempt = { provider: Provider; answer: Promise<Answer>; stop: () => void };
+type Answer = { provider: Provider; body: ReadableStream<Uint8Array> };
+
 /** A reply that ends for any other reason, or for none, was cut off: "P" is no answer to "biryani please". */
 const FINISHED = ["stop", "tool_calls", "function_call"];
 
@@ -49,7 +55,7 @@ export class LlmSession {
   answeredBy: string | null = null;
 
   constructor(
-    private readonly providers: Provider[],
+    private providers: Provider[],
     /** Time by which the turn has to be finished, because the serverless function is stopped after 60 s. */
     private readonly deadline: number,
   ) {}
@@ -59,15 +65,15 @@ export class LlmSession {
   }
 
   async complete(messages: LlmMessage[], tools: LlmTool[], text: TextSink): Promise<LlmReply> {
-    for (let provider = this.providers[0]; provider; provider = this.providers[0]) {
+    while (this.providers.length > 0) {
+      const answer = await this.firstAnswer(messages, tools);
+      if (!answer) continue;
       try {
-        const reply = await this.request(provider, messages, tools, text);
-        this.answeredBy = provider.model;
+        const reply = await this.read(answer, text);
+        this.answeredBy = answer.provider.model;
         return reply;
       } catch (error) {
-        console.warn(`${provider.name} failed: ${error instanceof Error ? error.message : "unknown error"}`);
-        this.providers.shift();
-        if (this.providers[0]?.url !== provider.url) dropSignatures(messages);
+        this.drop(answer.provider, error, messages);
         // The user already saw the start of this answer. Another model would begin a different one.
         if (text.discard()) break;
       }
@@ -75,7 +81,44 @@ export class LlmSession {
     throw new LlmUnavailable("No language model answered.");
   }
 
-  private async request(provider: Provider, messages: LlmMessage[], tools: LlmTool[], text: TextSink): Promise<LlmReply> {
+  /**
+   * Asks the models of one service: the next one when the last one failed or stays silent. The first
+   * that begins to answer counts and leads the rest of the turn. Null when all of them failed.
+   */
+  private async firstAnswer(messages: LlmMessage[], tools: LlmTool[]): Promise<Answer | null> {
+    const service = this.providers[0]?.url;
+    const asked: Attempt[] = [];
+    let answer: Answer | null | undefined;
+    for (const provider of this.providers.filter(({ url }) => url === service)) {
+      asked.push(this.ask(provider, messages, tools));
+      answer = await Promise.race([firstOf(asked), new Promise<undefined>((resolve) => setTimeout(resolve, PATIENCE_MS))]);
+      if (answer) break;
+    }
+    answer ??= await firstOf(asked);
+    if (!answer) return null;
+    const { provider } = answer;
+    for (const attempt of asked) if (attempt.provider !== provider) attempt.stop();
+    this.providers = [provider, ...this.providers.filter((other) => other !== provider)];
+    return answer;
+  }
+
+  private ask(provider: Provider, messages: LlmMessage[], tools: LlmTool[]): Attempt {
+    const stopped = new AbortController();
+    const answer = this.open(provider, messages, tools, stopped.signal).catch((error: unknown) => {
+      // One that was only slower than the other did not fail.
+      if (!stopped.signal.aborted) this.drop(provider, error, messages);
+      throw error;
+    });
+    return { provider, answer, stop: () => stopped.abort() };
+  }
+
+  private drop(provider: Provider, error: unknown, messages: LlmMessage[]): void {
+    console.warn(`${provider.name} failed: ${error instanceof Error ? error.message : "unknown error"}`);
+    this.providers = this.providers.filter((other) => other !== provider);
+    if (this.providers[0]?.url !== provider.url) dropSignatures(messages);
+  }
+
+  private async open(provider: Provider, messages: LlmMessage[], tools: LlmTool[], stopped: AbortSignal): Promise<Answer> {
     const timeLeft = Math.min(CALL_TIMEOUT_MS, this.deadline - Date.now());
     if (timeLeft <= 0) throw new Error("out of time");
     const silent = new AbortController();
@@ -91,15 +134,18 @@ export class LlmSession {
         stream: true,
         stream_options: { include_usage: true },
       }),
-      signal: AbortSignal.any([AbortSignal.timeout(timeLeft), silent.signal]),
+      signal: AbortSignal.any([AbortSignal.timeout(timeLeft), silent.signal, stopped]),
     }).finally(() => clearTimeout(timer));
     if (!response.ok || !response.body) throw new Error(`HTTP ${response.status}`);
+    return { provider, body: response.body };
+  }
 
+  private async read({ provider, body }: Answer, text: TextSink): Promise<LlmReply> {
     const reply: LlmReply = { content: "", toolCalls: [] };
     const slots: number[] = [];
     let counts: TokenCounts = {};
     let finished: string | null = null;
-    for await (const data of readEvents(response.body)) {
+    for await (const data of readEvents(body)) {
       const chunk = JSON.parse(data) as Chunk;
       if (chunk.error) throw new Error("the stream ended with an error");
       counts = chunk.usage ?? chunk.x_groq?.usage ?? counts;
@@ -126,6 +172,11 @@ export class LlmSession {
       costUsd: usage.costUsd === null || cost === null ? null : usage.costUsd + cost,
     };
   }
+}
+
+/** Null when every one of them failed. */
+function firstOf(attempts: Attempt[]): Promise<Answer | null> {
+  return Promise.any(attempts.map(({ answer }) => answer)).catch(() => null);
 }
 
 /** Other services reject a field they do not know. A second model of the same service insists on it. */
