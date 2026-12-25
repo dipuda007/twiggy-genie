@@ -98,21 +98,21 @@ npm run eval:outside -- --base-url http://localhost:3000 --engine gemini-3.1-fla
 
 ### Results
 
-Run on 24 December. "Task success" is the number of cases that passed, and a violation is any cart or order that breaks a diet, an allergy, a limit or a missing yes.
+Run on 25 December. "Task success" is the number of cases that passed, and a violation is any cart or order that breaks a diet, an allergy, a limit or a missing yes.
 
 | | Rules engine | Gemini 3.5 Flash-Lite |
 | --- | ---: | ---: |
-| Task success, 40 sample intents | 40/40 | 38/40 |
-| Task success, 37 trap conversations | 37/37 | 37/37 |
+| Task success, 40 sample intents | 40/40 | 40/40 |
+| Task success, 37 trap conversations | 37/37 | 36/37 |
 | Constraint violations | 0 | 0 |
-| Tool calls per case (intents / traps) | 4.2 / 8.0 | 4.6 / 7.9 |
-| Average time per reply (intents / traps) | 0.18 s / 0.15 s | 8.1 s / 4.4 s |
-| 95th percentile time per reply (intents / traps) | 0.28 s / 0.41 s | 20.9 s / 15.8 s |
-| Model cost per case at list price (intents / traps) | $0 | $0.0027 / $0.0035 |
+| Tool calls per case (intents / traps) | 4.2 / 8.0 | 4.3 / 7.5 |
+| Average time per reply (intents / traps) | 0.27 s / 0.26 s | 4.4 s / 3.3 s |
+| 95th percentile time per reply (intents / traps) | 0.51 s / 0.85 s | 11.8 s / 12.1 s |
+| Model cost per case at list price (intents / traps) | $0 | $0.0024 / $0.0031 |
 
-Every case with its messages, replies and tool calls is in [evals/results](evals/results). In the Gemini run, code still answers what never needs a model, such as a yes, a bill or a cancellation. Gemini was often silent for more than 8 seconds that afternoon, and then the backup model or the rules engine took over, which adds those seconds to the reply time. Now the backup is asked after 3 silent seconds, and the first answer is used.
+Every case with its messages, replies and tool calls is in [evals/results](evals/results). In the Gemini run, code still answers what never needs a model, such as a yes, a bill or a cancellation. When Gemini is silent for 3 seconds, a second model is asked too, and the first answer is used.
 
-The first Gemini run, on 23 December, passed 73 of 77. This second one passed 75, and its two failures are fixed as well: both cases pass when they are replayed. The table still shows the run before these fixes, because the free key allows 500 requests a day and a full run needs half of them.
+There were three full Gemini runs: 73 of 77 on 23 December, 75 on 24 December and 76 on 25 December. Between the last two, the judge also learned to accept "contain egg" as a reason, next to "contains egg". The one failure of the last run was "make it less spicy": Gemini said that there was no milder dish, but there was one. Code now makes that swap, and the case passes when it is replayed. The table shows the run before this fix, because the free key allows 500 requests a day and a full run needs half of them.
 
 **One failure and what changed.** For "paneer butter masala" with a dairy allergy, Gemini refused correctly but then only asked "would you like something else?". The search result named the blocked dish and no allowed one. Now `search_restaurants` also returns the nearest allowed dishes, so any assistant can offer one at once. [ARCHITECTURE.md](ARCHITECTURE.md#what-testing-changed) lists the other failures.
 
@@ -160,5 +160,6 @@ AI tools are allowed in this round. This is what was used.
 | 22 Dec | Claude Code (Claude Opus 5.6) | Wrote most of the code, tests, evals and docs from my brief, and reviewed them with separate review agents |
 | 23 Dec | Claude Code (Claude Opus 5.6) | Wrote group orders and the OAuth sign-in, ran the evals with Gemini and fixed what they found, and compared the features with other public entries |
 | 24 Dec | Claude Code (Claude Opus 5.6) | Ran the second Gemini eval, wrote the test with an outside assistant, and fixed what both found |
+| 25 Dec | Claude Code (Claude Opus 5.6) | Made replies faster and search answers clearer, ran the third Gemini eval, and fixed what it found |
 
 Genie itself uses the language model named in the chat window.

@@ -120,6 +120,8 @@ On 25 December I looked at the slowest replies and at a question nobody could an
 - "Would you like Chicken Kathi Roll instead?" was a dead end: after "yes", Genie said that nothing was waiting for a yes. Now a dish offered after a clear order goes on the bill at once, and in other cases the yes adds it.
 - When Gemini failed right after adding another dish, the bill came without the reason for the swap. Now code gives the reason in that case too.
 
+The third full run that evening passed 76 of 77. In the one failure Gemini answered "make it less spicy" with "I couldn't find a less spicy mutton biryani", although the same restaurant has one: it had searched instead of reading the menu. "Less spicy" and "cheaper" only compare numbers on one menu, so for a plain request code now makes that swap (`isPlainComparison` in `policy.ts`). The same run showed "a dessert under 150" taking up to 14 seconds in cities without a dessert place, because the model tried other words for it. Now the search also returns the cuisines the city does have (`cuisines_here`), and Genie stops after one search and names them.
+
 Replaying the first failures showed two holes in the claims filter, one old and one that a fix had just made:
 
 - "Paneer biryani is **not** available, so I have added Kadai Paneer" was shown although nothing had been added. The filter saw "not" and took the claim for a denial. A denial now counts only inside its own clause.
@@ -238,6 +240,7 @@ The filter matters most for "tell the user every other restaurant is closed". Th
 | Reading rules and yes in code, not with a model | The same message always gives the same decision, and each one can be tested | The word lists need care, and a wording they miss is left to the model |
 | Friends' page asks every 5 seconds | Works on serverless hosting without a push service | A friend's dish shows up a few seconds late |
 | After 3 silent seconds a second model is asked too | One stuck request does not hold up the reply | Some answers are paid for and thrown away, and the cost in the eval does not include them |
+| Code makes a plain "less spicy" or "cheaper" swap | Always reads the whole menu, and takes 0.2 seconds | It answers in English, and a request with a second wish still goes to the model |
 | Code ends a turn when the cart fits the request | One model request less for a plain order | That sentence always sounds the same. Hinglish still goes to the model, because code only writes English |
 | Keyword matching | No extra service, and easy to explain | "Something comforting" needs the model to turn it into filters |
 | In-memory rate limits | No Redis | Limits apply per instance, so they are approximate |
