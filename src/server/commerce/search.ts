@@ -129,6 +129,8 @@ export async function searchRestaurants(db: Db, userId: string, given: SearchInp
   const best = Math.max(0, ...candidates.map((c) => c.match));
   candidates = candidates.filter((c) => c.match === best);
   if (candidates.length > 0 && best < 1) {
+    const missing = await unknownWords(db, profile.city, query);
+    if (missing.length > 0) notes.push(`No dish in ${profile.city} is called ${missing.join(" or ")}, and searching again will not help.`);
     notes.push(`Nothing matches all of "${input.query}". These are the closest dishes; say so to the user.`);
   }
 
@@ -154,17 +156,23 @@ export async function searchRestaurants(db: Db, userId: string, given: SearchInp
   }
 
   if (closed.size > 0) notes.push(`Closed right now and not taking orders: ${[...closed.values()].slice(0, 3).join(", ")}.`);
+  let blockedMatches = [...blocked.values()];
+  const findsNothing = byRestaurant.size === 0 && blocked.size === 0 && closed.size === 0;
+  const hasCuisine = !cuisine || (await cuisinesIn(db, profile.city)).some((name) => words(name).join(" ") === cuisine);
+  if (findsNothing && hasCuisine && !unreadable) {
+    const reason = await whyNothing(db, userId, { ...input, query: read.text }, profile.city);
+    notes.push(...reason.notes.filter((note) => !notes.includes(note)));
+    blockedMatches = reason.blocked;
+  }
   let alternatives: SearchOutput["alternatives"] = [];
-  if (byRestaurant.size === 0 && blocked.size > 0) {
+  if (byRestaurant.size === 0 && blockedMatches.length > 0) {
     alternatives = nearestAllowed(allowed, candidates, budget);
     notes.push("Every match breaks the diet or allergen rules. Explain why and offer one of the alternatives.");
-  } else if (cuisine && candidates.length === 0 && !(await cuisinesIn(db, profile.city)).includes(cuisine)) {
+  } else if (candidates.length === 0 && !hasCuisine) {
     // "Paneer biryani" without a biryani place can still be another paneer dish. Plain "Chinese" is a question for the user.
     alternatives = query.length > 0 ? nearestAllowed(allowed.filter((c) => c.match > 0), [], budget) : [];
     notes.push(`No restaurant in ${profile.city} serves ${input.cuisine} food.`);
     if (alternatives.length > 0) notes.push("The closest dishes are listed in alternatives.");
-  } else if (byRestaurant.size === 0 && closed.size === 0) {
-    notes.push("Nothing matches. query looks for dish, cuisine and restaurant names; use the other arguments for price, spice, time and diet.");
   }
 
   const suggestions = named || best === 1 ? [] : await suggestNames(db, profile.city, query);
@@ -174,16 +182,48 @@ export async function searchRestaurants(db: Db, userId: string, given: SearchInp
     applied_rules: rules,
     restaurants: listed.map((g) => ({ ...toRestaurantView(g.row, profile), matching_dishes: g.matches })),
     total_restaurants: byRestaurant.size,
-    blocked_matches: [...blocked.values()],
+    blocked_matches: blockedMatches,
     alternatives,
     name_suggestions: suggestions,
     notes,
   };
 }
 
+/** Words of the query that are in no dish name of the city, whatever the price. */
+async function unknownWords(db: Db, city: string, query: string[]): Promise<string[]> {
+  const menu = await db
+    .selectDistinct({ name: dishes.name, cuisine: restaurants.cuisine })
+    .from(dishes)
+    .innerJoin(restaurants, eq(restaurants.id, dishes.restaurantId))
+    .where(eq(restaurants.city, city));
+  return query.filter((word) => !menu.some(({ name, cuisine }) => coverage([word], `${name} ${cuisine}`) > 0));
+}
+
 async function cuisinesIn(db: Db, city: string): Promise<string[]> {
   const found = await db.selectDistinct({ cuisine: restaurants.cuisine }).from(restaurants).where(eq(restaurants.city, city));
-  return found.map((r) => words(r.cuisine).join(" "));
+  return found.map((r) => r.cuisine).sort();
+}
+
+/**
+ * For a search without any result. "Too expensive", "not for you" and "nobody here has it" need different
+ * answers, and an assistant that cannot tell them apart keeps on searching. So look again without the limits.
+ */
+async function whyNothing(db: Db, userId: string, input: SearchInput, city: string) {
+  const { max_price, min_spice, max_spice, min_rating, max_eta_minutes, cuisine, ...wish } = input;
+  const limits = [max_price, min_spice, max_spice, min_rating, max_eta_minutes, wish.query ? cuisine : undefined];
+  if (limits.every((limit) => limit === undefined)) {
+    const served = (await cuisinesIn(db, city)).join(", ");
+    const what = wish.query ? `No dish, cuisine or restaurant in ${city} is called "${wish.query}"` : `Nothing in ${city} matches`;
+    return { notes: [`${what}, and searching again will not help. Restaurants here serve ${served}. Say so and ask what else the user would like.`], blocked: [] };
+  }
+  const sort_by = max_price !== undefined ? "price" : max_eta_minutes !== undefined ? "eta" : undefined;
+  const all = await searchRestaurants(db, userId, { ...wish, cuisine: wish.query ? undefined : cuisine, sort_by, limit: 1 });
+  const [place] = all.restaurants;
+  const dish = place?.matching_dishes[0];
+  if (!place || !dish) return { notes: all.notes, blocked: all.blocked_matches };
+  const facts = `${rupees(dish.price)}, spice level ${dish.spice_level}, about ${dish.eta_minutes} minutes`;
+  const note = `Nothing matches within the limits of this search. Without them the closest is ${dish.name} from ${place.name} (${place.cuisine}): ${facts}. Ask the user before you go over a limit.`;
+  return { notes: [note], blocked: [] };
 }
 
 async function suggestNames(db: Db, city: string, query: string[]): Promise<string[]> {

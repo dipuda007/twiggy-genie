@@ -63,6 +63,49 @@ describe("search", () => {
     expect(tooCheap.notes.join()).not.toContain("No restaurant in");
   });
 
+  it("says when nobody in the city has it, so that no assistant keeps on searching", async () => {
+    const { db, userId } = await newUser({ city: "Bengaluru" });
+    for (const search of [{ query: "biryani" }, { query: "biryani", max_price: 450 }, { query: "biryani under 300" }]) {
+      const { restaurants, alternatives, notes } = await searchRestaurants(db, userId, search);
+      expect([restaurants, alternatives]).toEqual([[], []]);
+      expect(notes.join()).toContain('in Bengaluru is called "biryani", and searching again will not help. Restaurants here serve ');
+    }
+  });
+
+  it("names the word that no dish in the city has", async () => {
+    const delhi = await newUser({ city: "Delhi" });
+    const notes = async (user: typeof delhi, query: string, max_price?: number) =>
+      (await searchRestaurants(user.db, user.userId, { query, max_price })).notes.join();
+    expect(await notes(delhi, "chicken biryani")).toContain("No dish in Delhi is called biryani, and searching again will not help.");
+    // In Mumbai there is one, only not at this price.
+    expect(await notes(await newUser({ city: "Mumbai" }), "chicken biryani", 100)).not.toContain("No dish in Mumbai");
+  });
+
+  it("names the closest dish when only the limits are in the way", async () => {
+    const { db, userId } = await newUser({ city: "Mumbai", allergens: ["peanut"] });
+    for (const [search, fact] of [
+      [{ query: "chicken biryani", max_price: 100 }, /Chicken Biryani.*from .*₹\d{3}/],
+      [{ query: "chicken biryani", max_eta_minutes: 5 }, /Chicken Biryani.*about \d+ minutes/],
+      [{ query: "dosa", cuisine: "Seafood" }, /Dosa.*from /],
+      [{ query: "", max_price: 5 }, /closest is /],
+    ] as const) {
+      const { restaurants, notes } = await searchRestaurants(db, userId, search);
+      expect(restaurants).toEqual([]);
+      expect(notes.join()).toMatch(fact);
+      expect(notes.join()).toContain("Ask the user before you go over a limit");
+    }
+  });
+
+  it("gives the food rule as the reason, not the limit, and keeps the limit for the alternatives", async () => {
+    const { db, userId } = await newUser({ city: "Mumbai", diet: "veg" });
+    const { restaurants, blocked_matches, alternatives, notes } = await searchRestaurants(db, userId, { query: "chicken biryani", max_price: 150 });
+    expect(restaurants).toEqual([]);
+    expect(blocked_matches[0]?.reason).toMatch(/non-vegetarian/);
+    expect(alternatives.length).toBeGreaterThan(0);
+    for (const dish of alternatives) expect(dish.price).toBeLessThanOrEqual(150);
+    expect(notes.join()).toContain("Every match breaks the diet or allergen rules");
+  });
+
   it("offers another paneer dish when a city has no biryani", async () => {
     const { db, userId } = await newUser({ diet: "veg", city: "Pune" });
     const { alternatives, notes } = await searchRestaurants(db, userId, { query: "paneer biryani", cuisine: "Biryani" });
