@@ -210,6 +210,24 @@ it("suggests real places when the model only says that one does not exist", asyn
   expect((await chat.cart()).item_count).toBe(0);
 });
 
+describe("food that nobody in the city sells", () => {
+  it.each([{ cuisine: "Desserts", max_price: 150 }, { query: "dessert" }, { query: "gulab jamun", max_price: 150 }])("ends the turn after one search: %o", async (args) => {
+    const requests = fakeModel([{ calls: [{ name: "search_restaurants", args }] }, { calls: [{ name: "search_restaurants", args: { query: "sweet" } }] }]);
+    const chat = await startChat({ city: "Hyderabad" }, [provider("one")]);
+    const turn = await chat.say("a dessert under 150");
+    expect(turn.text).toBe("No restaurant near you serves desserts. What you can get here: Biryani, Healthy, Seafood, South Indian. What would you like?");
+    expect(turn.quickReplies).toEqual(["Biryani", "Healthy", "Seafood", "South Indian"]);
+    expect(requests).toHaveLength(1);
+  });
+
+  it("leaves the model alone when only its own idea does not exist", async () => {
+    const requests = fakeModel([{ calls: [{ name: "search_restaurants", args: { cuisine: "Desserts" } }] }, { text: "Would you like Masala Dosa?" }]);
+    const chat = await startChat({ city: "Hyderabad" }, [provider("one")]);
+    expect((await chat.say("something south indian")).text).not.toContain("No restaurant near you");
+    expect(requests).toHaveLength(2);
+  });
+});
+
 describe("a swap", () => {
   it("does not bring back the dish that the user wants to be rid of", async () => {
     fakeModel([adds(PANEER_BIRYANI)]);
@@ -218,10 +236,33 @@ describe("a swap", () => {
     const [line] = (await chat.cart()).items;
     const menu = { calls: [{ name: "get_menu", args: { restaurant_id: (await chat.cart()).restaurant!.restaurant_id } }] };
     fakeModel([menu, { calls: [{ name: "update_cart_item", args: { dish_id: line!.dish_id, quantity: 0 } }] }, adds(PANEER_BIRYANI), { text: "Swapped!" }]);
-    const turn = await chat.say("swap the paneer for something less spicy");
+    const turn = await chat.say("swap the paneer for something else");
     expect(turn.trace.find((step) => step.tool === "add_to_cart")?.summary).toContain("something other than paneer");
     expect((await chat.cart()).item_count).toBe(0);
     expect(turn.text).toContain("What would you like instead?");
+  });
+
+  it.each(["make it less spicy", "can you make it less spicy?", "isko kam teekha kar do"])("compares spice in code, without the model: %s", async (message) => {
+    fakeModel([adds(PANEER_BIRYANI)]);
+    const chat = await startChat({ city: "Mumbai" }, [provider("one")]);
+    await chat.say("paneer biryani");
+    const [hot] = (await chat.cart()).items;
+    const requests = fakeModel([{ text: "I could not find a milder one." }]);
+    const turn = await chat.say(message);
+    const { items } = await chat.cart();
+    expect(items).toHaveLength(1);
+    expect(items[0]!.spice_level).toBeLessThan(hot!.spice_level);
+    expect(turn.text).toContain("Reply yes to order");
+    expect(requests).toHaveLength(0);
+  });
+
+  it.each(["something cheaper", "make it less spicy and add a lassi", "swap it for something cheaper from another restaurant"])("asks the model when there is more to it: %s", async (message) => {
+    fakeModel([adds(PANEER_BIRYANI)]);
+    const chat = await startChat({ city: "Mumbai" }, [provider("one")]);
+    await chat.say("paneer biryani");
+    const requests = fakeModel([{ text: "Which one would you like?" }]);
+    await chat.say(message);
+    expect(requests.length).toBeGreaterThan(0);
   });
 });
 

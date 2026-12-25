@@ -57,10 +57,12 @@ describe("search", () => {
   it("says when a city has no restaurant of that kind", async () => {
     const { db, userId } = await newUser({ city: "Hyderabad" });
     const chinese = await searchRestaurants(db, userId, { cuisine: "Chinese" });
-    expect(chinese.notes.join()).toContain("No restaurant in Hyderabad serves Chinese food.");
+    expect(chinese.notes.join()).toContain("No restaurant in Hyderabad serves Chinese food, and searching again will not help. They serve Biryani, ");
     expect(chinese.alternatives).toEqual([]);
+    expect(chinese.cuisines_here).toEqual(["Biryani", "Healthy", "Seafood", "South Indian"]);
     const tooCheap = await searchRestaurants(db, userId, { cuisine: "Biryani", max_price: 1 });
     expect(tooCheap.notes.join()).not.toContain("No restaurant in");
+    expect(tooCheap.cuisines_here).toEqual([]);
   });
 
   it("says when nobody in the city has it, so that no assistant keeps on searching", async () => {

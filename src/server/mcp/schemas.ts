@@ -133,6 +133,9 @@ export const searchOutput = z.object({
     .array(dishView.extend({ restaurant_id: z.string(), restaurant_name: z.string() }))
     .describe("When every match is blocked, or the city has no such restaurant: the closest dishes that this user can order"),
   name_suggestions: z.array(z.string()).describe("Similar restaurant names when the requested one does not exist"),
+  cuisines_here: z
+    .array(z.string())
+    .describe("Filled when nobody in the city has it, whatever the price: the cuisines that restaurants here do serve"),
   notes: z.array(z.string()),
 });
 

@@ -157,12 +157,15 @@ export async function searchRestaurants(db: Db, userId: string, given: SearchInp
 
   if (closed.size > 0) notes.push(`Closed right now and not taking orders: ${[...closed.values()].slice(0, 3).join(", ")}.`);
   let blockedMatches = [...blocked.values()];
+  let cuisinesHere: string[] = [];
   const findsNothing = byRestaurant.size === 0 && blocked.size === 0 && closed.size === 0;
-  const hasCuisine = !cuisine || (await cuisinesIn(db, profile.city)).some((name) => words(name).join(" ") === cuisine);
+  const served = cuisine ? await cuisinesIn(db, profile.city) : [];
+  const hasCuisine = !cuisine || served.some((name) => words(name).join(" ") === cuisine);
   if (findsNothing && hasCuisine && !unreadable) {
     const reason = await whyNothing(db, userId, { ...input, query: read.text }, profile.city);
     notes.push(...reason.notes.filter((note) => !notes.includes(note)));
     blockedMatches = reason.blocked;
+    cuisinesHere = reason.served;
   }
   let alternatives: SearchOutput["alternatives"] = [];
   if (byRestaurant.size === 0 && blockedMatches.length > 0) {
@@ -171,7 +174,8 @@ export async function searchRestaurants(db: Db, userId: string, given: SearchInp
   } else if (candidates.length === 0 && !hasCuisine) {
     // "Paneer biryani" without a biryani place can still be another paneer dish. Plain "Chinese" is a question for the user.
     alternatives = query.length > 0 ? nearestAllowed(allowed.filter((c) => c.match > 0), [], budget) : [];
-    notes.push(`No restaurant in ${profile.city} serves ${input.cuisine} food.`);
+    cuisinesHere = served;
+    notes.push(`No restaurant in ${profile.city} serves ${input.cuisine} food, and searching again will not help. They serve ${served.join(", ")}.`);
     if (alternatives.length > 0) notes.push("The closest dishes are listed in alternatives.");
   }
 
@@ -185,6 +189,7 @@ export async function searchRestaurants(db: Db, userId: string, given: SearchInp
     blocked_matches: blockedMatches,
     alternatives,
     name_suggestions: suggestions,
+    cuisines_here: cuisinesHere,
     notes,
   };
 }
@@ -212,18 +217,18 @@ async function whyNothing(db: Db, userId: string, input: SearchInput, city: stri
   const { max_price, min_spice, max_spice, min_rating, max_eta_minutes, cuisine, ...wish } = input;
   const limits = [max_price, min_spice, max_spice, min_rating, max_eta_minutes, wish.query ? cuisine : undefined];
   if (limits.every((limit) => limit === undefined)) {
-    const served = (await cuisinesIn(db, city)).join(", ");
+    const served = await cuisinesIn(db, city);
     const what = wish.query ? `No dish, cuisine or restaurant in ${city} is called "${wish.query}"` : `Nothing in ${city} matches`;
-    return { notes: [`${what}, and searching again will not help. Restaurants here serve ${served}. Say so and ask what else the user would like.`], blocked: [] };
+    return { notes: [`${what}, and searching again will not help. Restaurants here serve ${served.join(", ")}. Say so and ask what else the user would like.`], blocked: [], served };
   }
   const sort_by = max_price !== undefined ? "price" : max_eta_minutes !== undefined ? "eta" : undefined;
   const all = await searchRestaurants(db, userId, { ...wish, cuisine: wish.query ? undefined : cuisine, sort_by, limit: 1 });
   const [place] = all.restaurants;
   const dish = place?.matching_dishes[0];
-  if (!place || !dish) return { notes: all.notes, blocked: all.blocked_matches };
+  if (!place || !dish) return { notes: all.notes, blocked: all.blocked_matches, served: all.cuisines_here };
   const facts = `${rupees(dish.price)}, spice level ${dish.spice_level}, about ${dish.eta_minutes} minutes`;
   const note = `Nothing matches within the limits of this search. Without them the closest is ${dish.name} from ${place.name} (${place.cuisine}): ${facts}. Ask the user before you go over a limit.`;
-  return { notes: [note], blocked: [] };
+  return { notes: [note], blocked: [], served: [] };
 }
 
 async function suggestNames(db: Db, city: string, query: string[]): Promise<string[]> {

@@ -16,7 +16,7 @@ import { ToolGate } from "./gate";
 import { LlmSession, LlmUnavailable, type Usage } from "./llm";
 import { type PastMessage, runModel } from "./model-engine";
 import { adoptedNote, notesFor } from "./notes";
-import { type Decision, decideTurn } from "./policy";
+import { type Decision, decideTurn, isPlainComparison } from "./policy";
 import type { Provider } from "./providers";
 import type { Parsed } from "./reader/understand";
 import { dishesNamedIn } from "./reader/vocabulary";
@@ -82,7 +82,8 @@ export async function runTurn(input: TurnInput): Promise<TurnResult> {
   let answer = await answerWithoutEngine();
   if (!answer) {
     const changesBefore = gate.cartChanges;
-    const model = llm.model ? await tryModel(changesBefore) : null;
+    const needsModel = llm.model !== null && !(decision.kind === "act" && isPlainComparison(parsed));
+    const model = needsModel ? await tryModel(changesBefore) : null;
     engine = model ?? "rules";
     if (!model && decision.kind === "ask") answer = questionFor(decision.reason, parsed, cart);
     else if (!model) answer = await runRules(gate, gate.cart ?? cart, parsed, !input.state.asked);
@@ -156,8 +157,12 @@ export async function runTurn(input: TurnInput): Promise<TurnResult> {
   async function tryModel(changesBefore: number): Promise<string | null> {
     const textBefore = writer.text;
     try {
-      const isDone = () => isFulfilled(gate, cart, parsed, message);
+      const { cuisine, items } = parsed.request;
+      const isHopeless = () => decision.kind === "act" && items.length === 0 && gate.cartChanges === changesBefore && gate.isNowhere(cuisine);
+      const isDone = () => isHopeless() || isFulfilled(gate, cart, parsed, message);
       if (await runModel({ gate, client, llm, cart, parsed, decision, message, history, writer, isDone })) {
+        // No dessert in the whole city: a model tries other words for it, code just says so.
+        if (isHopeless()) return null;
         writer.paragraph(addedText(gate));
         return llm.answeredBy;
       }

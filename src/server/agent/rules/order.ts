@@ -115,6 +115,10 @@ export function nothingFits(gate: ToolGate, request: FoodRequest, words: string[
   const spice = request.spice ? `${request.spice} ` : "";
   const what = words.length > 0 ? `nothing for "${spice}${words.join(" ")}"` : `no ${spice}${kind}`;
   const portions = quantity > 1 ? ` for ${quantity} portions` : "";
+  if (words.length === 0 && gate.isNowhere(request.cuisine)) {
+    const others = gate.cuisinesHere;
+    return reply(`No restaurant near you serves ${kind}. What you can get here: ${others.join(", ")}. What would you like?`, others.slice(0, 4));
+  }
   const where = request.restaurant ? `at ${titleCase(request.restaurant)}` : "near you";
   if (atAnyPrice) return reply(`I found ${what} ${where}, at any price. What else would you like?`, STARTERS);
   // The limits may not be the reason: some cities have no such place at all. So state both facts.

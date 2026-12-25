@@ -35,6 +35,8 @@ export class ToolGate {
   adopted: Stated = NOTHING_STATED;
   /** Why the rules forbid all that the user asked for. Only the first search says that, later ones are ideas of the model. */
   refusal: string | null = null;
+  /** What the city does serve, once a search showed that nobody has something. */
+  cuisinesHere: string[] = [];
   private searches = 0;
   /** Read in this turn, so its status and dishes may be talked about. */
   private order: OrderView | null = null;
@@ -144,6 +146,11 @@ export class ToolGate {
     return [...orderable, ...this.knownLines].some((dish) => baseName(dish.name).toLowerCase() === name);
   }
 
+  /** True when a search showed that no restaurant in the city serves this cuisine. */
+  isNowhere(cuisine: string | null): boolean {
+    return cuisine !== null && this.cuisinesHere.length > 0 && !this.cuisinesHere.includes(cuisine);
+  }
+
   /** The dish that a question offers, when it names exactly one that can be ordered: "Would you like Lemon Rice?" */
   offeredIn(text: string): { dish_id: string; restaurant_id: string } | null {
     const questions = text.split(/(?<=[.!?])\s+/).filter((sentence) => sentence.endsWith("?"));
@@ -190,6 +197,8 @@ export class ToolGate {
     if (got.search_restaurants && this.searches++ === 0 && dishes.length === 0) {
       this.refusal = got.search_restaurants.blocked_matches[0]?.reason ?? null;
     }
+
+    if (got.search_restaurants && got.search_restaurants.cuisines_here.length > 0) this.cuisinesHere = got.search_restaurants.cuisines_here;
 
     if (got.view_cart) this.cart = got.view_cart;
     if (got.share_cart) {

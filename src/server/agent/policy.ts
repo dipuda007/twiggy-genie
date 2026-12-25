@@ -84,6 +84,22 @@ function findDoubt(parsed: Parsed, cart: CartView): AskReason | null {
   return matches.some((count) => count > 1) ? "which_item" : null;
 }
 
+const SWAP_COMMAND = /^(?:(?:please|can you|could you|ok|okay|now|then) )*(?:make|change|swap|replace|switch)\b|\b(?:karo|kardo|kar do)$/;
+/** A second wish, more than one dish, or another menu. */
+const MORE_TO_IT = /[,;&+]|\b(?:and|but|both|all|from|restaurants?|places?)\b/;
+
+/**
+ * "Make it less spicy" and "swap the dosa for something cheaper" compare numbers on one menu, so code does it even
+ * when there is a model. A model may search instead of reading the menu, and then say that nothing milder exists.
+ */
+export function isPlainComparison({ intent, said, question, beyond, unread, request }: Parsed): boolean {
+  const { compare, items, cuisine, restaurant, sort, minRating, vegOnly, avoid } = request;
+  if (intent !== "swap" || compare === null || question || unread || items.length > 0 || vegOnly) return false;
+  if (cuisine !== null || restaurant !== null || minRating !== null || avoid.length > 0 || beyond.length > 0) return false;
+  if (sort !== null && compare !== "cheaper") return false;
+  return SWAP_COMMAND.test(said) && !MORE_TO_IT.test(said);
+}
+
 /** True when there is something to search for, so the agent can act without asking. */
 export function isSpecific({ request, stated, wantsMeal }: Parsed): boolean {
   if (namesFood(request) || request.quantity !== null || stated.maxTotal !== null || stated.maxEta !== null) return true;
