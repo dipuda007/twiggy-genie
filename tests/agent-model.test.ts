@@ -166,6 +166,16 @@ describe("a question that offers a dish", () => {
     expect((await chat.cart()).item_count).toBe(0);
   });
 
+  it("does not add a dish next to the one that should be swapped", async () => {
+    fakeModel([search("kadai paneer"), adds("D0412")]);
+    const chat = await inPune();
+    await chat.say("kadai paneer");
+    fakeModel([search("lemon rice"), { text: "Would you like Lemon Rice instead?" }]);
+    await chat.say("swap it for something else");
+    expect((await chat.say("yes")).text).not.toContain("Lemon Rice");
+    expect((await chat.cart()).items).toMatchObject([{ dish_id: "D0412" }]);
+  });
+
   it("adds it after a yes when the user was only looking around", async () => {
     fakeModel([search("kadai paneer"), { text: "Kadai Paneer is popular here. Shall I add Kadai Paneer?" }]);
     const chat = await inPune();

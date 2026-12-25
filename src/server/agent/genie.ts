@@ -129,7 +129,8 @@ export async function runTurn(input: TurnInput): Promise<TurnResult> {
 
   /**
    * "We have no biryani. Would you like Kadai Paneer instead?" After a clear order that dish goes on the bill at once,
-   * where the user can still say no. In any other case a yes in the next turn adds it.
+   * where the user can still say no. After a question a yes in the next turn adds it. A swap needs more than adding, so
+   * there the user has to name the dish.
    */
   async function takeUp(offer: { dish_id: string; restaurant_id: string }): Promise<void> {
     const portions = gate.portions ?? 1;
@@ -161,7 +162,7 @@ export async function runTurn(input: TurnInput): Promise<TurnResult> {
         return llm.answeredBy;
       }
       const said = writer.text.slice(textBefore.length);
-      const offer = changedCart(changesBefore) ? null : gate.offeredIn(said);
+      const offer = changedCart(changesBefore) || EDITS.includes(parsed.intent) ? null : gate.offeredIn(said);
       if (offer) await takeUp(offer);
       if (!changedCart(changesBefore)) {
         // "We have no paneer biryani. Something else?" is no answer to a clear order, because it leaves the search to the
