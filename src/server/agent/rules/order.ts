@@ -50,7 +50,7 @@ export async function orderFood(gate: ToolGate, request: FoodRequest, mayAsk: bo
     const mild = await orderFood(gate, { ...request, cuisine: null, spice: "mild" }, mayAsk);
     return withLead("I found no healthy restaurant near you, so I looked for something mild.", mild);
   }
-  return nothingFits(gate, request, words, quantity);
+  return nothingFits(gate, request, words, quantity, words.length > 0 && anyPrice.choices.length === 0);
 }
 
 function withLead(lead: string, rest: Reply): Reply {
@@ -83,7 +83,7 @@ function offerOverLimit(gate: ToolGate, choices: Choice[], quantity: number): Re
   const facts: string[] = [];
   if (maxTotal !== null && total > maxTotal) facts.push(`costs ${rupees(total)}, above your limit of ${rupees(maxTotal)}`);
   if (maxEta !== null && dish.eta_minutes > maxEta) facts.push(`takes about ${dish.eta_minutes} minutes, longer than your ${maxEta}`);
-  gate.state.question = { kind: "add_over_limit", dish_id: dish.dish_id, restaurant_id: restaurant.restaurant_id, quantity };
+  gate.state.question = { kind: "add_dish", dish_id: dish.dish_id, restaurant_id: restaurant.restaurant_id, quantity };
   const amount = quantity > 1 ? `${quantity} x ` : "";
   return reply(`The closest I found is ${amount}${dish.name} from ${restaurant.name}. It ${facts.join(" and ")}. Should I add it anyway?`, ["Yes", "No"]);
 }
@@ -108,13 +108,15 @@ async function orderAlternative(gate: ToolGate, request: FoodRequest, why: strin
   return reply(`${why} I found no alternative that fits your other limits. What else would you like?`);
 }
 
-export function nothingFits(gate: ToolGate, request: FoodRequest, words: string[], quantity: number): Reply {
+/** `atAnyPrice` when a search without the limits found nothing either, so that dropping them would not help. */
+export function nothingFits(gate: ToolGate, request: FoodRequest, words: string[], quantity: number, atAnyPrice = false): Reply {
   const { stated } = gate.state;
   const kind = request.cuisine === "Desserts" ? "desserts" : `${request.cuisine ?? ""} food`.trim();
   const spice = request.spice ? `${request.spice} ` : "";
   const what = words.length > 0 ? `nothing for "${spice}${words.join(" ")}"` : `no ${spice}${kind}`;
   const portions = quantity > 1 ? ` for ${quantity} portions` : "";
   const where = request.restaurant ? `at ${titleCase(request.restaurant)}` : "near you";
+  if (atAnyPrice) return reply(`I found ${what} ${where}, at any price. What else would you like?`, STARTERS);
   // The limits may not be the reason: some cities have no such place at all. So state both facts.
   const limits = describeLimits(stated);
   const fact = `I found ${what} ${where}${portions}.${limits && ` I searched with your limits: ${limits}.`}`;

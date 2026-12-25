@@ -127,6 +127,30 @@ export async function runTurn(input: TurnInput): Promise<TurnResult> {
     return !gate.cartIsEmpty || wasEdited;
   }
 
+  /**
+   * "We have no biryani. Would you like Kadai Paneer instead?" After a clear order that dish goes on the bill at once,
+   * where the user can still say no. In any other case a yes in the next turn adds it.
+   */
+  async function takeUp(offer: { dish_id: string; restaurant_id: string }): Promise<void> {
+    const portions = gate.portions ?? 1;
+    const isClearOrder = decision.kind === "act" && parsed.intent === "order" && parsed.request.restaurant === null;
+    if (isClearOrder && (await gate.call("add_to_cart", { dish_id: offer.dish_id, quantity: portions })).ok) return;
+    state.question = { kind: "add_dish", ...offer, quantity: portions };
+  }
+
+  /** Says why the dish is another one than the user asked for, when the model did not, or failed before it could. */
+  function explainChoice(said: string): void {
+    const [wish] = parsed.request.items;
+    const isAsAsked = !wish || (gate.cart?.items ?? []).some((item) => isCalled(item.name, wish.words.join(" ")));
+    const asked = wish?.words.join(" ") ?? "";
+    const why = gate.refusal ?? (isAsAsked ? null : whyNotAsAsked(gate, asked));
+    // "Egg fried rice is not available" names a dish. It does not say that egg is the reason.
+    if (why && !explainsARule(said.toLowerCase().replaceAll(asked, ""))) writer.paragraph(why);
+    else if (!said && parsed.intent === "order" && !isAsAsked) {
+      writer.paragraph(`You asked for ${asked}. This is the closest I found.`);
+    }
+  }
+
   /** The model that answered, or null when none did, or none finished before the cart was changed. */
   async function tryModel(changesBefore: number): Promise<string | null> {
     const textBefore = writer.text;
@@ -137,6 +161,8 @@ export async function runTurn(input: TurnInput): Promise<TurnResult> {
         return llm.answeredBy;
       }
       const said = writer.text.slice(textBefore.length);
+      const offer = changedCart(changesBefore) ? null : gate.offeredIn(said);
+      if (offer) await takeUp(offer);
       if (!changedCart(changesBefore)) {
         // "We have no paneer biryani. Something else?" is no answer to a clear order, because it leaves the search to the
         // user. A question has to offer a dish, or be about the place. Otherwise the rules engine finds the closest match.
@@ -145,19 +171,14 @@ export async function runTurn(input: TurnInput): Promise<TurnResult> {
         const isDeadEnd = decision.kind === "act" && parsed.intent === "order" && !helps;
         if (!said || isDeadEnd) return null;
       }
-      const [wish] = parsed.request.items;
-      const isAsAsked = !wish || (gate.cart?.items ?? []).some((item) => isCalled(item.name, wish.words.join(" ")));
-      const asked = wish?.words.join(" ") ?? "";
-      const why = gate.refusal ?? (isAsAsked ? null : whyNotAsAsked(gate, asked));
-      // "Egg fried rice is not available" names a dish. It does not say that egg is the reason.
-      if (why && !explainsARule(said.toLowerCase().replaceAll(asked, ""))) writer.paragraph(why);
-      else if (!said && parsed.intent === "order" && !isAsAsked) {
-        writer.paragraph(`You asked for ${asked}. This is the closest I found.`);
-      }
+      explainChoice(said);
       return llm.answeredBy;
     } catch (error) {
       if (!(error instanceof LlmUnavailable)) throw error;
-      if (changedCart(changesBefore)) return llm.answeredBy;
+      if (changedCart(changesBefore)) {
+        explainChoice(writer.text.slice(textBefore.length));
+        return llm.answeredBy;
+      }
       if (writer.text !== textBefore) writer.paragraph("My language model stopped answering, so I am finishing this with my built-in rules.");
       return null;
     }

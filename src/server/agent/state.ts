@@ -18,8 +18,8 @@ export type OpenQuestion =
   | { kind: "cancel_order"; order_id: string }
   /** The user says a rule from this chat was a misunderstanding. */
   | { kind: "drop_rules"; diet: boolean; allergens: string[] }
-  /** The dish exists, but above the stated limits. */
-  | { kind: "add_over_limit"; dish_id: string; restaurant_id: string; quantity: number };
+  /** Genie offered a dish: the closest one, or one above the stated limits. */
+  | { kind: "add_dish"; dish_id: string; restaurant_id: string; quantity: number };
 
 /** What the agent remembers between turns. Stored as JSON in `conversations.state`. */
 export type AgentState = {
@@ -42,7 +42,7 @@ export type AgentState = {
 };
 
 /** Raised when the shape above changes, so that rows saved by older code are not misread. */
-export const STATE_VERSION = 3;
+export const STATE_VERSION = 4;
 
 export const NOTHING_STATED: Stated = { diet: null, allergens: [], maxTotal: null, maxEta: null };
 

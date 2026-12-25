@@ -23,6 +23,8 @@ function shortDish(dish: DishView) {
 
 const VIEWS: { [T in ToolName]?: (output: ToolOutputs[T]) => unknown } = {
   search_restaurants: (found) => ({
+    // First, because a small model overlooks them behind twenty dishes.
+    notes: found.notes,
     restaurants: found.restaurants.map((r) => ({
       restaurant_id: r.restaurant_id,
       name: r.name,
@@ -33,7 +35,6 @@ const VIEWS: { [T in ToolName]?: (output: ToolOutputs[T]) => unknown } = {
     blocked_matches: found.blocked_matches.map((b) => b.reason),
     alternatives: found.alternatives.map((dish) => ({ ...shortDish(dish), restaurant: dish.restaurant_name })),
     name_suggestions: found.name_suggestions,
-    notes: found.notes,
   }),
   get_menu: (menu) => ({
     restaurant: { name: menu.restaurant.name, is_open: menu.restaurant.is_open },

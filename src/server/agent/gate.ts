@@ -9,6 +9,7 @@ import { HIGH_VALUE_LIMIT, combineRules } from "../domain/guards";
 import { whyForbidden } from "./cart-rules";
 import { baseName } from "./dish-choice";
 import type { ChatEvent, PendingConfirmation, TraceStep } from "./events";
+import { dishesNamedIn } from "./reader/vocabulary";
 import { type AgentState, NOTHING_STATED, type Stated, tighten } from "./state";
 import { type ToolName, type ToolOutputs, summarise, summariseError } from "./summaries";
 import { type Args, type ToolError, refuseChange, withStatedLimits } from "./tool-limits";
@@ -22,6 +23,8 @@ export class ToolGate {
   preview: PreviewOutput | null = null;
   cartChanges = 0;
   private readonly seen = new Map<string, DishView>();
+  /** The restaurant of each dish in `seen`. */
+  private readonly places = new Map<string, string>();
   private readonly added = new Set<string>();
   private readonly updated = new Set<string>();
   /** "10 paneer biryanis" is ten portions, whatever number a model sends. Null when the user gave none. */
@@ -141,6 +144,18 @@ export class ToolGate {
     return [...orderable, ...this.knownLines].some((dish) => baseName(dish.name).toLowerCase() === name);
   }
 
+  /** The dish that a question offers, when it names exactly one that can be ordered: "Would you like Lemon Rice?" */
+  offeredIn(text: string): { dish_id: string; restaurant_id: string } | null {
+    const questions = text.split(/(?<=[.!?])\s+/).filter((sentence) => sentence.endsWith("?"));
+    const orderable = [...this.seen.values()].filter((dish) => dish.orderable);
+    const offered = dishesNamedIn(questions.join(" ")).flatMap(
+      (name) => orderable.find((dish) => baseName(dish.name).toLowerCase() === name) ?? [],
+    );
+    const [dish] = offered;
+    const restaurant_id = dish && this.places.get(dish.dish_id);
+    return offered.length === 1 && dish && restaurant_id ? { dish_id: dish.dish_id, restaurant_id } : null;
+  }
+
   private recordRefusal(tool: ToolName, args: Args, error: ToolError): { ok: false; error: ToolError } {
     const step: TraceStep = { id: crypto.randomUUID(), tool, args, ok: false, summary: summariseError(error), ms: 0 };
     this.trace.push(step);
@@ -169,6 +184,9 @@ export class ToolGate {
     const got = { [tool]: data } as Partial<ToolOutputs>;
     const dishes = got.search_restaurants?.restaurants.flatMap((r) => r.matching_dishes) ?? got.get_menu?.dishes ?? [];
     for (const dish of [...dishes, ...(got.search_restaurants?.alternatives ?? [])]) this.look(dish);
+    for (const r of got.search_restaurants?.restaurants ?? []) r.matching_dishes.forEach((d) => this.places.set(d.dish_id, r.restaurant_id));
+    got.search_restaurants?.alternatives.forEach((d) => this.places.set(d.dish_id, d.restaurant_id));
+    got.get_menu?.dishes.forEach((d) => this.places.set(d.dish_id, got.get_menu!.restaurant.restaurant_id));
     if (got.search_restaurants && this.searches++ === 0 && dishes.length === 0) {
       this.refusal = got.search_restaurants.blocked_matches[0]?.reason ?? null;
     }

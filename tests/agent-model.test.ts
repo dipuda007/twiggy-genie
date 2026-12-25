@@ -146,12 +146,36 @@ it.each([
   expect(turn.text).toContain("this is the closest match");
 });
 
-it("leaves a question that offers a dish to the user", async () => {
-  const search = { calls: [{ name: "search_restaurants", args: { query: "kadai paneer" } }] };
-  fakeModel([search, { text: "I found no paneer biryani. Would you like Kadai Paneer instead?" }]);
-  const chat = await startChat({ diet: "veg", city: "Pune" }, [provider("one")]);
-  expect((await chat.say("paneer biryani")).text).toBe("I found no paneer biryani. Would you like Kadai Paneer instead?");
-  expect((await chat.cart()).item_count).toBe(0);
+describe("a question that offers a dish", () => {
+  const search = (query: string) => ({ calls: [{ name: "search_restaurants", args: { query } }] });
+  const inPune = () => startChat({ diet: "veg", city: "Pune" }, [provider("one")]);
+
+  it("puts it on the bill after a clear order, so that a yes means what the user thinks", async () => {
+    fakeModel([search("kadai paneer"), { text: "I found no paneer biryani. Would you like Kadai Paneer instead?" }]);
+    const chat = await inPune();
+    const { text } = await chat.say("two paneer biryani");
+    expect(text).toMatch(/^I found no paneer biryani\. Would you like Kadai Paneer instead\?\n\n\*\*.*\n- 2 x Kadai Paneer/);
+    expect((await chat.say("yes")).text).toContain("Order placed");
+  });
+
+  it("leaves the choice between two dishes to the user", async () => {
+    const both = "I found no paneer biryani. Would you like Kadai Paneer or Paneer Butter Masala?";
+    fakeModel([search("paneer"), { text: both }]);
+    const chat = await inPune();
+    expect((await chat.say("paneer biryani")).text).toBe(both);
+    expect((await chat.cart()).item_count).toBe(0);
+  });
+
+  it("adds it after a yes when the user was only looking around", async () => {
+    fakeModel([search("kadai paneer"), { text: "Kadai Paneer is popular here. Shall I add Kadai Paneer?" }]);
+    const chat = await inPune();
+    await chat.say("which paneer dishes are there?");
+    expect((await chat.cart()).item_count).toBe(0);
+    const { text } = await chat.say("yes");
+    expect(text).toContain("1 x Kadai Paneer");
+    expect(text).toContain("Reply yes to order");
+    expect(await chat.latestOrder()).toBeNull();
+  });
 });
 
 it.each([
@@ -248,6 +272,19 @@ describe("when a model fails", () => {
     const turn = await chat.say("mysore masala dosa");
     expect(turn.engine).toBe("one-model");
     expect(turn.text).toContain("Reply yes to order");
+  });
+
+  it("still says why it picked another dish when it fails after it added that one", async () => {
+    const search = { calls: [{ name: "search_restaurants", args: { query: "schezwan fried rice" } }] };
+    const requests = fakeModel([search, { text: "Hm." }]);
+    const chat = await startChat({ allergens: ["egg"], city: "Chennai" }, [provider("one")]);
+    await chat.say("which rice dishes are there?");
+    const { messages } = JSON.parse(requests[1]!.body) as { messages: Array<{ content: string }> };
+    const [place] = (JSON.parse(messages.at(-1)!.content) as { restaurants: Array<{ dishes: Array<{ dish_id: string }> }> }).restaurants;
+    fakeModel([adds(place!.dishes[0]!.dish_id), { status: 429 }]);
+    const { text } = await chat.say("egg fried rice please");
+    expect(text).toContain("You asked for egg fried rice, but this order must avoid egg.");
+    expect(text).toContain("Reply yes to order");
   });
 
   it.each(["length", "content_filter", "unknown"])("shows no fragment of a reply that ended with: %s", async (cut) => {

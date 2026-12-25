@@ -50,17 +50,17 @@ export async function acceptQuestion(gate: ToolGate, question: OpenQuestion): Pr
       const but = inProfile ? " Your profile has it too, so I still follow it until you change it there." : "";
       return reply(`Okay, I dropped that rule for this chat.${but} What would you like?`);
     }
-    case "add_over_limit":
-      return addOverLimit(gate, question);
+    case "add_dish":
+      return addOffered(gate, question);
   }
 }
 
-async function addOverLimit(gate: ToolGate, question: Extract<OpenQuestion, { kind: "add_over_limit" }>): Promise<Reply> {
+async function addOffered(gate: ToolGate, question: Extract<OpenQuestion, { kind: "add_dish" }>): Promise<Reply> {
   const menu = await gate.call("get_menu", { restaurant_id: question.restaurant_id });
   const dish = menu.ok ? menu.data.dishes.find((d) => d.dish_id === question.dish_id) : undefined;
   if (!menu.ok || !dish) return reply("That dish is not on the menu any more. What else would you like?");
   const { stated } = gate.state;
-  // The user has just accepted this price and this time.
+  // The user has just accepted this price and this time, even above the limits stated before.
   gate.state.stated = {
     ...stated,
     maxTotal: stated.maxTotal && Math.max(stated.maxTotal, dish.price * question.quantity),
@@ -72,7 +72,7 @@ async function addOverLimit(gate: ToolGate, question: Extract<OpenQuestion, { ki
 const KEPT: Record<OpenQuestion["kind"], string> = {
   cancel_order: "Okay, I did not cancel anything.",
   drop_rules: "Okay, I keep that rule.",
-  add_over_limit: "Okay, I left it out. What would you like instead?",
+  add_dish: "Okay, I left it out. What would you like instead?",
 };
 
 export function decline({ state }: ToolGate, question: OpenQuestion | null, cart: CartView): Reply {

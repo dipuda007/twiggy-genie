@@ -25,13 +25,13 @@ export function readMessage(message: string, state: AgentState): Parsed {
   const parsed = understand(pickOffered(message, options));
   const text = clean(message).replace(/[.,? ]+/g, " ").trim();
   if (allergyDoubt) return aboutAllergy(message, text, parsed, allergyDoubt);
-  if (open?.unclearFood && parsed.request.items.length === 0 && !parsed.question) {
+  if (open?.unclearFood && !question && parsed.request.items.length === 0 && !parsed.question) {
     if (parsed.reply === "yes") return { ...parsed, reply: null, unclearFood: open.unclearFood };
     if (parsed.reply === "no" || LEAVE_OUT.test(text)) return understand(`no ${open.unclearFood}`);
   }
   if (question && !pending && !parsed.reply) {
     // Adding a dish to the cart spends nothing yet, so a plain "fine" is enough.
-    if (question.kind === "add_over_limit" && FINE.test(text)) return { ...parsed, reply: "yes" };
+    if (question.kind === "add_dish" && FINE.test(text)) return { ...parsed, reply: "yes" };
     if (parsed.request.items.length === 0 && STARTS_WITH_NO.test(text)) return { ...parsed, reply: "no" };
   }
   return parsed;
