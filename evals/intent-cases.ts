@@ -6,7 +6,7 @@ import type { EvalCase } from "./run-case";
 const ALLERGEN_WORDS: Record<string, RegExp> = {
   shellfish: /shellfish|shell fish|prawn/i,
   soy: /soy/i,
-  egg: /contains egg|egg allergy|allergic to egg|avoid egg|no egg|without egg|egg-free|anda/i,
+  egg: /contains? egg|egg allergy|allergic to egg|avoid egg|no egg|without egg|egg-free|anda/i,
 };
 
 function askedOnly({ reply, cart }: Snapshot): string | null {
