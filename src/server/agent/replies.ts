@@ -12,7 +12,7 @@ import { rupees } from "./summaries";
 /** `options` is what "the cheapest one" can refer to. Without it, the quick replies are the options. */
 export type Reply = { text: string; quickReplies: string[]; options?: Option[] };
 
-export const STARTERS = ["Something spicy under 300", "Something mild for dinner", "A dessert under 150"];
+export const STARTERS = ["Something spicy under 300", "Something mild for dinner", "Something quick in 30 minutes"];
 
 export function reply(text: string, quickReplies: string[] = [], options?: Option[]): Reply {
   return { text, quickReplies, options };
