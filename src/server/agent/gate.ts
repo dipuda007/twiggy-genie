@@ -114,6 +114,11 @@ export class ToolGate {
     return this.order !== null;
   }
 
+  /** Lines of the cart that this turn put there. */
+  get justAdded(): CartView["items"] {
+    return (this.cart?.items ?? []).filter(({ dish_id }) => this.added.has(dish_id));
+  }
+
   get cartIsEmpty(): boolean {
     return (this.cart?.item_count ?? 0) === 0;
   }

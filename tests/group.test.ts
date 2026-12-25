@@ -271,7 +271,6 @@ describe("in the chat", () => {
     const chat = await startChat({ city: "Bengaluru" }, [provider("one")]);
     const requests = fakeModel([
       { calls: [{ name: "add_to_cart", args: { dish_id: DOSA } }] },
-      { text: "Added." },
       { calls: [{ name: "clear_cart", args: {} }] },
       { text: "Okay." },
     ]);
@@ -282,7 +281,7 @@ describe("in the chat", () => {
     const secret = await saveFriend(db, code, null, friendInput.parse({ name: "Asha", diet: "nonveg" }));
     await setFriendItem(db, code, secret, { dish_id: CHICKEN, quantity: 1 });
     await chat.say("add an idli");
-    expect(requests[2]!.body).toContain("for Asha");
+    expect(requests[1]!.body).toContain("for Asha");
     expect((await chat.cart()).group?.friends[0]?.items).toHaveLength(1);
   });
 

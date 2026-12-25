@@ -11,6 +11,7 @@ import { removeForbidden, whyNotAsAsked } from "./cart-rules";
 import { explainsARule } from "./claims";
 import { EDITS, readMessage, settle } from "./context";
 import type { ChatEvent, TraceStep } from "./events";
+import { addedText, isFulfilled } from "./fulfilled";
 import { ToolGate } from "./gate";
 import { LlmSession, LlmUnavailable, type Usage } from "./llm";
 import { type PastMessage, runModel } from "./model-engine";
@@ -130,7 +131,11 @@ export async function runTurn(input: TurnInput): Promise<TurnResult> {
   async function tryModel(changesBefore: number): Promise<string | null> {
     const textBefore = writer.text;
     try {
-      await runModel({ gate, client, llm, cart, parsed, decision, message, history, writer });
+      const isDone = () => isFulfilled(gate, cart, parsed, message);
+      if (await runModel({ gate, client, llm, cart, parsed, decision, message, history, writer, isDone })) {
+        writer.paragraph(addedText(gate));
+        return llm.answeredBy;
+      }
       const said = writer.text.slice(textBefore.length);
       if (!changedCart(changesBefore)) {
         // "We have no paneer biryani. Something else?" is no answer to a clear order, because it leaves the search to the

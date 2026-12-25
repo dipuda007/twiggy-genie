@@ -54,10 +54,15 @@ type ModelTurn = {
   message: string;
   history: PastMessage[];
   writer: Writer;
+  /** True when the cart holds what was asked for and nothing is left to explain. */
+  isDone: () => boolean;
 };
 
-/** Runs until the model stops calling tools. Throws LlmUnavailable when no provider answers. */
-export async function runModel({ client, gate, llm, cart, parsed, decision, message, history, writer }: ModelTurn): Promise<void> {
+/**
+ * Runs until the model stops calling tools, or until the request is done. Returns true in the second
+ * case, when the model did not get to say so. Throws LlmUnavailable when no provider answers.
+ */
+export async function runModel({ client, gate, llm, cart, parsed, decision, message, history, writer, isDone }: ModelTurn): Promise<boolean> {
   const allowed = toolsFor(decision, parsed, cart);
   const tools = await describeTools(client, allowed);
   const messages: LlmMessage[] = [
@@ -79,12 +84,14 @@ export async function runModel({ client, gate, llm, cart, parsed, decision, mess
     const filter = new ClaimFilter(say, gate);
     const { content, toolCalls } = await llm.complete(messages, tools, filter);
     filter.end();
-    if (toolCalls.length === 0) return;
+    if (toolCalls.length === 0) return false;
     messages.push({ role: "assistant", content, tool_calls: toolCalls });
     for (const call of toolCalls) {
       messages.push({ role: "tool", tool_call_id: call.id, content: await runToolCall(gate, call, allowed) });
     }
+    if (isDone()) return true;
   }
+  return false;
 }
 
 function refusal(code: string, message: string): string {
