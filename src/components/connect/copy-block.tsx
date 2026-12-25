@@ -18,7 +18,7 @@ export function CopyBlock({ label, text }: { label: string; text: string }) {
 
   return (
     <div>
-      <pre tabIndex={0} aria-label={label} className="overflow-x-auto border border-rule bg-paper p-3 text-sm">
+      <pre tabIndex={0} role="group" aria-label={label} className="overflow-x-auto border border-rule bg-paper p-3 text-sm">
         {text}
       </pre>
       <div className="mt-2 flex items-center gap-3">
