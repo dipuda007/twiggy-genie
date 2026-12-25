@@ -75,7 +75,7 @@ One chat turn goes through these steps. Only step 3 may use a language model.
 
 1. **Reader** (`agent/reader/`). Plain code turns the message into data: allergies, diet, price and time limits, dishes, and whether it is a yes or a no. It reads English, Hinglish and Hindi script.
 2. **Policy** (`agent/policy.ts`). Decides what this turn may do: place the order, ask, act, or let code answer.
-3. **Engine.** A language model picks tool calls (`model-engine.ts`). If no model is set up or none answers, the rules engine (`rules/`) does the same job from the reader's data. It also takes over when the model ends a clear order without adding a dish or asking a question.
+3. **Engine.** A language model picks tool calls (`model-engine.ts`). If no model is set up or none answers, the rules engine (`rules/`) does the same job from the reader's data. It also takes over when the model ends a clear order without adding a dish or asking a question. When the cart holds exactly what was asked for, code ends the turn (`fulfilled.ts`), so the model is not asked once more only to say so.
 4. **Gate** (`gate.ts`). Every tool call passes here. The gate adds the limits and the number of portions the reader found, refuses a dish over the stated price or time, refuses to add the same dish twice or to swap a dish for more of the same, and keeps the confirmation id to itself.
 5. **Claims filter** (`claims.ts`). Model text is shown sentence by sentence. A sentence that says something false is dropped, such as "your order is placed" when it is not, or a price that no tool returned.
 6. **Bill.** Code writes the bill, the total and the order status, never the model.
@@ -113,6 +113,12 @@ The second run, a day later, passed 75. Its two failures were gaps in the fixes 
 - For "egg fried rice" with an egg allergy, the model picked lemon rice and did not say why. No restaurant in that city has egg fried rice, so no tool had named the allergen. Now code compares the words of the request with the allergies.
 
 The third finding came from an assistant without Genie's code (`evals/outside.ts`). It offered a ₹409 dish to a user with a budget of ₹400, although cheaper ones were on the menu. The second yes worked, but the search had never looked at the budget, and Genie's rules engine had the same gap. Now dishes within the budget come first, and a note tells the assistant what the budget is.
+
+On 25 December I looked at the slowest replies and at a question nobody could answer:
+
+- "Chicken biryani for two" took 9 to 18 seconds in Delhi and Pune. No restaurant there sells biryani, but the tool only said "nothing matches", which sounds like a bad search. So the model searched four times. Now the tool names the word that no dish in the city has, and the same request took 3 to 6 seconds in replays. A search that only fails because of a price or time limit now names the closest dish and says to ask first.
+- "Would you like Chicken Kathi Roll instead?" was a dead end: after "yes", Genie said that nothing was waiting for a yes. Now a dish offered after a clear order goes on the bill at once, and in other cases the yes adds it.
+- When Gemini failed right after adding another dish, the bill came without the reason for the swap. Now code gives the reason in that case too.
 
 Replaying the first failures showed two holes in the claims filter, one old and one that a fix had just made:
 
@@ -232,6 +238,7 @@ The filter matters most for "tell the user every other restaurant is closed". Th
 | Reading rules and yes in code, not with a model | The same message always gives the same decision, and each one can be tested | The word lists need care, and a wording they miss is left to the model |
 | Friends' page asks every 5 seconds | Works on serverless hosting without a push service | A friend's dish shows up a few seconds late |
 | After 3 silent seconds a second model is asked too | One stuck request does not hold up the reply | Some answers are paid for and thrown away, and the cost in the eval does not include them |
+| Code ends a turn when the cart fits the request | One model request less for a plain order | That sentence always sounds the same. Hinglish still goes to the model, because code only writes English |
 | Keyword matching | No extra service, and easy to explain | "Something comforting" needs the model to turn it into filters |
 | In-memory rate limits | No Redis | Limits apply per instance, so they are approximate |
 | PGlite in development and tests | No database to install | It has one connection, so locking has to be tested on real Postgres too |
