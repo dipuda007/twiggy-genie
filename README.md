@@ -13,6 +13,10 @@ Order food from any AI assistant, over MCP.
 
 Both are from the live site, with the waiting time cut out of the recording. Every reply shows the tool calls behind it, and nothing is ordered before a yes.
 
+<img src="docs/ride.png" width="60%" alt="An order on its way. The steps Placed, Accepted, Cooking and On the way are ticked. On a map with one-kilometre squares, a rider has done 40% of the way from Sweet Corner 85 to MG Road.">
+
+While an order is on its way, a map drawn from the dataset shows the simulated rider.
+
 **[Try to break it](https://twiggy-genie-seven-pi.vercel.app/safety):** one button tries ten forbidden things on the real MCP tools, such as slipping in an allergen or using one yes twice, and shows what the server answers. No account is needed.
 
 The project has three parts:
@@ -38,6 +42,7 @@ Things to try in the chat:
 - `12 plates of masala dosa`. Above ₹2,000 you have to say yes twice.
 - `mujhe kuch meetha chahiye 150 se kam`
 - `share my cart`, then open the link in another browser and order as a friend with another allergy
+- After an order, stay for five minutes and watch the rider on the map.
 
 ### Get a test token
 
@@ -54,7 +59,7 @@ Each call creates a new user with that profile. `diet` is `veg`, `jain`, `eggeta
 
 The endpoint is `/mcp` (Streamable HTTP). There are two ways in:
 
-- **Sign in (OAuth).** Give the client only the address. In Claude, open Customize → Connectors → Add custom connector and paste `https://twiggy-genie-seven-pi.vercel.app/mcp`. In Claude Code, run `claude mcp add --transport http twiggy-genie https://twiggy-genie-seven-pi.vercel.app/mcp`, then `/mcp`. A page on this site asks you to log in, or to use the demo account, and to allow the app.
+- **Sign in (OAuth).** Give the client only the address. In Claude, open Customize → Connectors → Add custom connector and paste `https://twiggy-genie-seven-pi.vercel.app/mcp`. In Claude Code, run `claude mcp add --transport http twiggy-genie https://twiggy-genie-seven-pi.vercel.app/mcp`, then `/mcp`. A page on this site asks you to log in, or to use the demo account. There you choose whether the app may place orders or only fill your cart.
 - **Send a token.** Add the header `Authorization: Bearer <token>`, with a token from `/api/eval/token` or from the Connect page.
 
 The Connect page has ready-made settings for Claude, Claude Code, Cursor and MCP Inspector. It also lists every connected app, and **Revoke** cuts one off at once.
@@ -175,7 +180,7 @@ With Gemini 3.1 Flash-Lite, 15 of 15 tasks ended with a correct order, or with n
 - Genie cannot plan an order for later, take coupons, or deliver to another address than the one in the profile. It says so when asked.
 - In a group order the host gets the whole bill. The app shows each friend's part but does not split payment, because no payment is taken at all.
 - The dataset has no `fish` label, and Bhel Puri lacks its gluten label. Both are added in code (`src/server/domain/allergens.ts`). For an allergen that the menus do not cover, such as sesame, the app says it could not check.
-- An app connected through OAuth can do everything a token can. There are no narrower permissions, such as "look but do not order".
+- The permission for an assistant is chosen when it is connected. To change it, revoke the app and connect it again.
 - Voice input depends on the browser. Chrome and Edge support it; Firefox does not.
 
 ## AI usage log
@@ -189,6 +194,6 @@ AI tools are allowed in this round. This is what was used.
 | 24 Dec | Claude Code (Claude Opus 5.6) | Ran the second Gemini eval, wrote the test with an outside assistant, and fixed what both found |
 | 25 Dec | Claude Code (Claude Opus 5.6) | Made replies faster and search answers clearer, ran the third Gemini eval, and fixed what it found |
 | 26 Dec | Claude Code (Claude Opus 5.6) | Repeated the evals on the new code, and fixed a suggestion that did not work in every city |
-| 27 Dec | Claude Code (Claude Opus 5.6) | Fixed the failure of the last eval, compared this README with other public entries, and added the recording, the code links and the page with the attacks. That page hung on the live database, which led to a fix for parallel queries |
+| 27 Dec | Claude Code (Claude Opus 5.6) | Fixed the failure of the last eval, compared this README with other public entries, and added the recording, the code links and the page with the attacks. That page hung on the live database, which led to a fix for parallel queries. Then built the permissions for assistants, the delivery map, the MCP prompts and the app icons |
 
 Genie itself uses the language model named in the chat window.
