@@ -3,8 +3,8 @@ import type { MetadataRoute } from "next";
 /** Lets people put the app on their home screen. The colours are those of the page header. */
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "Twiggy Genie",
-    short_name: "Twiggy",
+    name: "Khana",
+    short_name: "Khana",
     description: "Order food by chat. Check the bill, then say yes.",
     start_url: "/",
     display: "standalone",

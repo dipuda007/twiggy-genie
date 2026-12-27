@@ -1,4 +1,4 @@
-const SERVER_NAME = "twiggy-genie";
+const SERVER_NAME = "khana";
 
 type Guide = { client: string; steps: string[]; code: string };
 

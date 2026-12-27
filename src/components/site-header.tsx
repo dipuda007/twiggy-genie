@@ -11,7 +11,7 @@ export function SiteHeader({ signedIn }: { signedIn: boolean }) {
       <div className="flex min-h-14 items-center justify-between gap-2 px-3 sm:px-5">
         <Link href="/" className="inline-flex min-h-11 items-center gap-2 font-display text-2xl whitespace-nowrap sm:text-3xl">
           <img src="/icon.svg" alt="" width={36} height={36} className="hidden sm:block" />
-          Twiggy Genie
+          Khana
         </Link>
         <nav aria-label="Main" className="flex items-center text-sm font-semibold sm:text-base">
           {signedIn ? (

@@ -12,7 +12,7 @@ const ORDERS = [
   {
     value: "yes",
     label: "It may place and cancel orders",
-    about: "Twiggy tells it to show you the bill and wait for your yes, but cannot see whether it did.",
+    about: "Khana tells it to show you the bill and wait for your yes, but cannot see whether it did.",
   },
   { value: "no", label: "It may only fill my cart", about: "You check out on this site yourself. The server refuses an order from the app." },
 ];
@@ -27,7 +27,7 @@ export function ConsentForm({ request, user, fields }: { request: AuthRequest; u
         <input key={name} type="hidden" name={name} value={value} />
       ))}
       <p>
-        An app that calls itself <strong className="wrap-anywhere">{request.client.name}</strong> wants to use Twiggy as{" "}
+        An app that calls itself <strong className="wrap-anywhere">{request.client.name}</strong> wants to use Khana as{" "}
         <strong className="wrap-anywhere">{user.name}</strong>
         {!user.email.endsWith("@guest.invalid") && <span className="wrap-anywhere"> ({user.email})</span>}.
       </p>
@@ -58,7 +58,7 @@ export function ConsentForm({ request, user, fields }: { request: AuthRequest; u
           <strong className="wrap-anywhere">
             {onThisComputer ? `an app on this computer (${target.host})` : target.protocol === "https:" ? target.host : `${target.protocol}//${target.host}`}
           </strong>
-          . Twiggy cannot check who made this app, so press Allow only if you have just started to connect it yourself.
+          . Khana cannot check who made this app, so press Allow only if you have just started to connect it yourself.
         </p>
       </div>
       <div className="flex flex-wrap gap-3">

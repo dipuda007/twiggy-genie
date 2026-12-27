@@ -26,8 +26,8 @@ export function Landing() {
             <span className="inline-block -rotate-2 rounded-xl border-3 border-ink bg-marigold px-3 pt-1 text-on-marigold">Say yes!</span>
           </h1>
           <p className="mt-6 max-w-prose text-lg">
-            Twiggy Genie takes a food order in plain words, by typing or by voice. It searches restaurants near you, fills the
-            cart, shows you the bill, and follows the order to your door. You can also{" "}
+            Khana is Hindi for food, and for eating it. Order in plain words, by typing or by voice: Khana searches
+            restaurants near you, fills the cart, shows you the bill, and follows the order to your door. You can also{" "}
             <a href="#assistant" className="font-semibold underline underline-offset-4">
               order from Claude Code and other AI assistants
             </a>

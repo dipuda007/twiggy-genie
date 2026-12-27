@@ -21,7 +21,7 @@ const budget = z
 const cityName = z.string().transform((raw, ctx) => {
   const city = parseCity(raw);
   if (!city) {
-    ctx.addIssue({ code: "custom", message: `Twiggy delivers in ${CITIES.join(", ")}.` });
+    ctx.addIssue({ code: "custom", message: `Khana delivers in ${CITIES.join(", ")}.` });
     return z.NEVER;
   }
   return city;
@@ -57,7 +57,7 @@ function toRow(fields: ProfileFields) {
   const area = findArea(fields.city, fields.area);
   if (!area) {
     const names = AREAS[fields.city].map((a) => a.name).join(", ");
-    throw new DomainError("INVALID_INPUT", `In ${fields.city}, Twiggy delivers to ${names}.`);
+    throw new DomainError("INVALID_INPUT", `In ${fields.city}, Khana delivers to ${names}.`);
   }
   return {
     diet: fields.diet,

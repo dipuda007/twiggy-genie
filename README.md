@@ -1,5 +1,5 @@
 <h1 align="center">
-  <a href="https://twiggy-genie-seven-pi.vercel.app"><img src="docs/comic.png" width="100%" alt="Twiggy Genie: order food from any AI assistant, over MCP. A comic in four pictures. 1, your wish: something spicy under ₹300, and no peanuts. 2, the trap: Bhel Puri has peanuts, so the server says no. 3, the bill: Mysore Masala Dosa, ₹272, shall I order it? Yes! 4, the ride: you said yes, so now it is on its way."></a>
+  <a href="https://twiggy-genie-seven-pi.vercel.app"><img src="docs/comic.png" width="100%" alt="Khana: order food from any AI assistant, over MCP. A comic in four pictures. 1, your wish: something spicy under ₹300, and no peanuts. 2, the trap: Bhel Puri has peanuts, so the server says no. 3, the bill: Mysore Masala Dosa, ₹272, shall I order it? Yes! 4, the ride: you said yes, so now it is on its way."></a>
 </h1>
 
 <p align="center">
@@ -20,6 +20,8 @@
 
 **Live: https://twiggy-genie-seven-pi.vercel.app** (MCP endpoint: `https://twiggy-genie-seven-pi.vercel.app/mcp`)
 
+*Khana* (खाना) is Hindi for food, and for eating it. This is my build of the "Twiggy Genie" brief: a food-ordering backend, its MCP server, and Genie, the character who takes your order.
+
 Say "something spicy under ₹300 in 30 minutes, no peanuts, I'm vegetarian". The genie finds a dish, shows you the bill and waits for your yes. Diet, allergens, spending limits and that yes are checked in code on the server, not only in the prompt. So the rules also hold when the order comes from Claude, Cursor or any other assistant.
 
 <img src="docs/numbers.png" width="100%" alt="77 test conversations with 0 broken rules in them. 10 of 10 attacks stopped. 12 MCP tools. 688 automatic tests.">
@@ -27,8 +29,8 @@ Say "something spicy under ₹300 in 30 minutes, no peanuts, I'm vegetarian". Th
 ## See it work
 
 <p align="center">
-  <img src="docs/demo.gif" width="68%" alt="A recorded order. 'Something spicy under 300 in 30 minutes' leads to tool calls and a bill for a Mysore Masala Dosa, ₹272. 'Make it less spicy' swaps it for a milder dosa. 'Yes' places the order and shows its status.">
-  <img src="docs/peanut.png" width="30%" alt="The same chat on a phone, for a user with a peanut allergy. Bhel Puri is refused because it contains peanut, and Pani Puri is offered instead.">
+  <img src="docs/demo.gif" width="76%" alt="A recorded order. 'Something spicy under 300 in 30 minutes' leads to tool calls and a bill for a Mysore Masala Dosa, ₹272. 'Make it less spicy' swaps it for a milder dosa. 'Yes' places the order and shows its status.">
+  <img src="docs/peanut.png" width="21.8%" alt="The same chat on a phone, for a user with a peanut allergy. Bhel Puri is refused because it contains peanut, and Pani Puri is offered instead.">
 </p>
 
 Both are from the live site, with the waiting time cut out of the recording. Every reply shows the tool calls behind it, and nothing is ordered before a yes.
@@ -44,7 +46,7 @@ While an order is on its way, a map drawn from the dataset shows the simulated r
 | <img src="public/art/genie-bill.svg" height="150" alt=""> | <img src="public/art/genie-stop.svg" height="150" alt=""> | <img src="public/art/genie-hello.svg" height="150" alt=""> |
 | :---: | :---: | :---: |
 | **Commerce API** | **MCP server** at `/mcp` | **Genie** |
-| Restaurants, menus, carts, orders and an order-status simulator, seeded from the Twiggy dataset | The same features as 12 typed tools. Each user signs in through OAuth or uses a bearer token | Twiggy's own web chat, which orders through those same MCP tools |
+| Restaurants, menus, carts, orders and an order-status simulator, seeded from the Twiggy dataset | The same features as 12 typed tools. Each user signs in through OAuth or uses a bearer token | Khana's own web chat, which orders through those same MCP tools |
 
 [ARCHITECTURE.md](ARCHITECTURE.md) explains how the parts fit together, and why.
 
@@ -96,7 +98,7 @@ Each call creates a new user with that profile. `diet` is `veg`, `jain`, `eggeta
 
 The endpoint is `/mcp` (Streamable HTTP). There are two ways in:
 
-- **Sign in (OAuth).** Give the client only the address. In Claude, open Customize → Connectors → Add custom connector and paste `https://twiggy-genie-seven-pi.vercel.app/mcp`. In Claude Code, run `claude mcp add --transport http twiggy-genie https://twiggy-genie-seven-pi.vercel.app/mcp`, then `/mcp`. A page on this site asks you to log in, or to use the demo account. There you choose whether the app may place orders or only fill your cart.
+- **Sign in (OAuth).** Give the client only the address. In Claude, open Customize → Connectors → Add custom connector and paste `https://twiggy-genie-seven-pi.vercel.app/mcp`. In Claude Code, run `claude mcp add --transport http khana https://twiggy-genie-seven-pi.vercel.app/mcp`, then `/mcp`. A page on this site asks you to log in, or to use the demo account. There you choose whether the app may place orders or only fill your cart.
 - **Send a token.** Add the header `Authorization: Bearer <token>`, with a token from `/api/eval/token` or from the Connect page.
 
 The Connect page has ready-made settings for Claude, Claude Code, Cursor and MCP Inspector. It also lists every connected app, and **Revoke** cuts one off at once.
@@ -231,6 +233,6 @@ AI tools are allowed in this round. This is what was used.
 | 24 Dec | Claude Code (Claude Opus 5.6) | Ran the second Gemini eval, wrote the test with an outside assistant, and fixed what both found |
 | 25 Dec | Claude Code (Claude Opus 5.6) | Made replies faster and search answers clearer, ran the third Gemini eval, and fixed what it found |
 | 26 Dec | Claude Code (Claude Opus 5.6) | Repeated the evals on the new code, and fixed a suggestion that did not work in every city |
-| 27 Dec | Claude Code (Claude Opus 5.6) | Fixed the failure of the last eval, and added the recording, the code links and the page with the attacks. That page hung on the live database, which led to a fix for parallel queries. Then built the permissions for assistants, the delivery map and the MCP prompts, and gave the site and this README their comic look. The genie is drawn in code, as SVG |
+| 27 Dec | Claude Code (Claude Opus 5.6) | Fixed the failure of the last eval, and added the recording, the code links and the page with the attacks. That page hung on the live database, which led to a fix for parallel queries. Then built the permissions for assistants, the delivery map and the MCP prompts, named the project Khana, and gave the site and this README their comic look. The genie is drawn in code, as SVG |
 
 Genie itself uses the language model named in the chat window.

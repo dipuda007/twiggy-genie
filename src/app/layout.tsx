@@ -6,7 +6,7 @@ const anek = Anek_Latin({ subsets: ["latin"], variable: "--font-anek" });
 const bangers = Bangers({ subsets: ["latin"], weight: "400", variable: "--font-bangers" });
 
 export const metadata: Metadata = {
-  title: { default: "Twiggy Genie", template: "%s | Twiggy Genie" },
+  title: { default: "Khana", template: "%s | Khana" },
   description: "Order food by chat. Check the bill, then say yes.",
   icons: { icon: "/icon.svg" },
 };

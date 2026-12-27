@@ -13,7 +13,7 @@ import { tidyArguments } from "./arguments";
 import { addPrompts } from "./prompts";
 import * as s from "./schemas";
 
-const INSTRUCTIONS = `Twiggy lets you order food for the signed-in user.
+const INSTRUCTIONS = `Khana lets you order food for the signed-in user.
 Flow: search_restaurants, then add_to_cart, then preview_order. Show the preview and wait for the user to say yes in a new message, then call place_order with the confirmation_id.
 If place_order returns SECOND_CONFIRMATION_REQUIRED, ask the user again. Only after another yes, call it with the new confirmation_id.
 Diet and allergens from the user's profile are enforced by the server. Pass anything stricter the user says in chat through diet, exclude_allergens and max_total.
@@ -51,7 +51,7 @@ export function createMcpServer(userId: string, origin: string, canOrder = true)
     "The user lets this app fill the cart, but not place or cancel orders. " +
     `They can do that themselves at ${origin}, where the same cart is waiting.`;
   const instructions = canOrder ? INSTRUCTIONS : `${INSTRUCTIONS}\n${cartOnly} So after preview_order, send them there and do not ask for a yes.`;
-  const server = new McpServer({ name: "twiggy", version: "1.0.0" }, { instructions });
+  const server = new McpServer({ name: "khana", version: "1.0.0" }, { instructions });
   const handlers = new Map<string, Handler>();
 
   function tool<I extends z.ZodObject, O extends z.ZodObject>(name: string, spec: ToolSpec<I, O>) {

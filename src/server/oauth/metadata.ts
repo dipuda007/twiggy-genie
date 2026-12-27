@@ -21,7 +21,7 @@ export const resourceMetadataUrl = (origin: string) => `${origin}/.well-known/oa
 export function resourceMetadata(origin: string) {
   return {
     resource: mcpUrl(origin),
-    resource_name: "Twiggy Genie",
+    resource_name: "Khana",
     authorization_servers: [origin],
     bearer_methods_supported: ["header"],
   };

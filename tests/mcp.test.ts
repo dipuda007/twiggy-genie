@@ -148,7 +148,7 @@ describe("ready-made prompts", () => {
     expect(result.prompts.map((p: { name: string }) => p.name)).toEqual(["order_food", "my_usual", "order_with_friends"]);
     const ask = async (args: object) => (await (await rpc(token, "prompts/get", { name: "order_food", arguments: args })).json());
     const text = (await ask({ craving: "something spicy", max_price: "300" })).result.messages[0].content.text;
-    expect(text).toContain("something spicy on Twiggy for at most ₹300");
+    expect(text).toContain("something spicy on Khana for at most ₹300");
     expect(text).toContain("only after I say yes");
     expect((await ask({ max_price: "a lot" })).error).toBeDefined();
   });

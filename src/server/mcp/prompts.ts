@@ -17,16 +17,16 @@ export function addPrompts(server: McpServer): void {
       },
     },
     ({ craving, max_price }) =>
-      said(`Find me ${craving || "something good for this time of day"} on Twiggy${max_price ? ` for at most ₹${max_price}` : ""}. Add the best match to my cart. ${ASK}`),
+      said(`Find me ${craving || "something good for this time of day"} on Khana${max_price ? ` for at most ₹${max_price}` : ""}. Add the best match to my cart. ${ASK}`),
   );
   server.registerPrompt(
     "my_usual",
     { title: "My usual", description: "Order what you order most often." },
-    () => said(`Look up my usual order on Twiggy and put it in my cart. If I have no usual yet, ask me what I want. ${ASK}`),
+    () => said(`Look up my usual order on Khana and put it in my cart. If I have no usual yet, ask me what I want. ${ASK}`),
   );
   server.registerPrompt(
     "order_with_friends",
     { title: "Order with friends", description: "Start a group order and get the link for your friends." },
-    () => said("I want to order on Twiggy together with friends. Ask me which dish I want and add it, then share my cart and give me the link for them."),
+    () => said("I want to order on Khana together with friends. Ask me which dish I want and add it, then share my cart and give me the link for them."),
   );
 }

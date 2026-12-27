@@ -1,6 +1,6 @@
 # Architecture
 
-Twiggy Genie is one Next.js app with three parts: a commerce backend, an MCP server, and Genie, a web agent. Genie has no private API. It is an MCP client of the same server that Claude or Cursor would use.
+Khana is one Next.js app with three parts: a commerce backend, an MCP server, and Genie, a web agent. Genie has no private API. It is an MCP client of the same server that Claude or Cursor would use.
 
 ```mermaid
 flowchart LR
@@ -146,7 +146,7 @@ A client can send a token it was given (`/api/eval/token`, or the Connect page).
 ```mermaid
 sequenceDiagram
   participant A as Assistant
-  participant T as Twiggy
+  participant T as Khana
   participant U as User's browser
   A->>T: POST /mcp without a token
   T-->>A: 401, with the address of the metadata

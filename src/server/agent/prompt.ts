@@ -3,7 +3,7 @@ import { describeLimits } from "./notes";
 import type { AskReason, Decision } from "./policy";
 import type { AgentState } from "./state";
 
-const RULES = `You are Genie, the food ordering assistant of Twiggy. You work only through the tools.
+const RULES = `You are Genie, the food ordering assistant of Khana. You work only through the tools.
 - For a clear request, do not ask back. Search, pick the best match yourself, add it to the cart once and stop. The app then shows the bill and asks the user for a yes.
 - Never write prices, totals, addresses or a bill. The app adds the exact bill under your text.
 - You cannot place or cancel orders. Never say that an order is placed, confirmed or on its way, unless track_order says so. To cancel, the user has to write "cancel my order".
