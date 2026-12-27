@@ -10,7 +10,9 @@ async function connect(): Promise<Db> {
     const { default: postgres } = await import("postgres");
     const { drizzle } = await import("drizzle-orm/postgres-js");
     // Supabase's transaction pooler does not support prepared statements.
-    return drizzle(postgres(url, { prepare: false, max: 5, idle_timeout: 20 }), { schema }) as unknown as Db;
+    // It also loses answers when several queries are sent ahead on one busy connection, and that
+    // connection then waits for ever. So every connection carries one query at a time.
+    return drizzle(postgres(url, { prepare: false, max: 5, idle_timeout: 20, max_pipeline: 1 }), { schema }) as unknown as Db;
   }
   if (process.env.VERCEL) throw new Error("DATABASE_URL is not set");
   const { openEmbedded } = await import("./embedded");
