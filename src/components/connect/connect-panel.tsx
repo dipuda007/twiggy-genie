@@ -7,11 +7,14 @@ import type { AccessToken, NewAccessToken } from "@/lib/client/types";
 import { useBrowserValue } from "@/lib/client/use-browser-value";
 import { Button } from "../ui/button";
 import { ErrorBox } from "../ui/error-box";
-import { TextField } from "../ui/field";
+import { SelectField, TextField } from "../ui/field";
 import { Section } from "../ui/section";
 import { CopyBlock } from "./copy-block";
 import { GuideList } from "./guide-list";
 import { TokenList } from "./token-list";
+
+const MAY_ORDER = "Fill the cart and place orders";
+const CART_ONLY = "Only fill the cart";
 
 export function ConnectPanel() {
   const [tokens, setTokens] = useState<AccessToken[]>([]);
@@ -37,7 +40,9 @@ export function ConnectPanel() {
     event.preventDefault();
     const form = event.currentTarget;
     void run(async () => {
-      setCreated(await api<NewAccessToken>("/api/me/tokens", "POST", { label: new FormData(form).get("label") }));
+      const given = new FormData(form);
+      const wish = { label: given.get("label"), can_order: given.get("permission") === MAY_ORDER };
+      setCreated(await api<NewAccessToken>("/api/me/tokens", "POST", wish));
       form.reset();
     });
   }
@@ -53,13 +58,13 @@ export function ConnectPanel() {
     <>
       <Section title="Sign in from the assistant">
         <p className="max-w-prose">
-          These clients only need the address. They open a page on this site where you allow them to order as you.
+          These clients only need the address. They open a page on this site where you choose what they may do: place orders, or only fill your cart.
         </p>
         <GuideList guides={signInGuides(url)} />
       </Section>
 
       <Section title="Connected apps and tokens">
-        <p className="max-w-prose">Everything here can order food as you. Revoke what you no longer use. It stops working at once.</p>
+        <p className="max-w-prose">These apps act for you. Revoke what you no longer use. It stops working at once.</p>
         {error && <ErrorBox>{error}</ErrorBox>}
         <TokenList tokens={tokens} onRevoke={revoke} />
       </Section>
@@ -71,6 +76,9 @@ export function ConnectPanel() {
         <form onSubmit={create} className="flex flex-wrap items-end gap-3">
           <div className="min-w-56 flex-1">
             <TextField label="Name for the new token" name="label" required maxLength={60} placeholder="Claude on my laptop" />
+          </div>
+          <div className="min-w-56 flex-1">
+            <SelectField label="It may" name="permission" options={[MAY_ORDER, CART_ONLY]} />
           </div>
           <Button type="submit">Create token</Button>
         </form>

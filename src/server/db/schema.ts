@@ -63,6 +63,8 @@ export const oauthCodes = pgTable("oauth_codes", {
   redirectUri: text("redirect_uri").notNull(),
   /** SHA-256 of a secret that only the app knows (PKCE), so a stolen code is useless. */
   challenge: text("challenge").notNull(),
+  /** The user's choice on the consent page. The token made from this code gets the same. */
+  canOrder: boolean("can_order").notNull().default(false),
   expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
 }).enableRLS();
 
@@ -79,6 +81,8 @@ export const tokens = pgTable(
     label: text("label").notNull(),
     hash: text("hash").notNull().unique(),
     expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    /** False for an assistant that may search and fill the cart, but not place or cancel orders. */
+    canOrder: boolean("can_order").notNull().default(true),
     /** This and the next three are only set for apps connected through OAuth. */
     clientId: text("client_id").references(() => oauthClients.id, { onDelete: "cascade" }),
     refreshHash: text("refresh_hash").unique(),

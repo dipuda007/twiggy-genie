@@ -51,7 +51,7 @@ A prompt can be ignored, so every rule that matters is code in the commerce core
 | One user cannot touch another's data | `auth/tokens.ts`, `mcp/server.ts` | The user id comes from the token and is never a tool argument |
 | No app gets access without the user | `oauth/authorize.ts`, `oauth/grants.ts` | An app's token is given for a one-time code, and only the user's press on Allow creates that code |
 
-Nine of these rules can be tested by anyone at [`/safety`](https://twiggy-genie-seven-pi.vercel.app/safety). The page signs up throwaway users, makes the forbidden calls through the MCP server, and counts an attack as stopped only if the expected error comes back (`safety/attacks.ts`). `tests/safety.test.ts` runs the same attacks on every push.
+Ten of these rules can be tested by anyone at [`/safety`](https://twiggy-genie-seven-pi.vercel.app/safety). The page signs up throwaway users, makes the forbidden calls through the MCP server, and counts an attack as stopped only if the expected error comes back (`safety/attacks.ts`). `tests/safety.test.ts` runs the same attacks on every push.
 
 ## Why the confirmation id lives in code
 
@@ -165,10 +165,11 @@ sequenceDiagram
 | An attacker's link sends the code to their own site | The return address must be one the app registered. If it is not, the error is shown here and nobody is redirected |
 | An app calls itself "Claude" | Names cannot be checked, so the consent page also shows the address the user will be sent to |
 | A hidden frame tricks the user into pressing Allow | `/oauth/...` pages refuse to be framed, and the login cookie is not sent with forms posted from other sites |
+| The assistant orders without asking | The user can let it fill the cart only. Then `place_order` and `cancel_order` answer `NOT_PERMITTED` and name the site where the same cart is waiting |
 | A refresh token is stolen | Each one works once. If an old one comes back, two parties hold it, so the whole connection is deleted |
 | A token meant for another server is used here | We only accept tokens that we issued, and refuse to issue one for any other `resource` |
 
-An OAuth connection is one row in `tokens`, next to the pasted ones. So `/mcp` has one check for both, and both appear in the same list with the same Revoke button.
+An OAuth connection is one row in `tokens`, next to the pasted ones. So `/mcp` has one check for both, and both appear in the same list with the same Revoke button. The row also holds `can_order`, the user's choice about placing orders. If the consent form arrives without that choice, the answer is no.
 
 ## Data model
 

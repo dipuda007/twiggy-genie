@@ -56,30 +56,47 @@ function newApp(redirect = CALLBACK, name = "Test assistant") {
 }
 
 /** Posts the consent form as the browser of a signed-in user. */
-async function press(decision: "allow" | "deny", fields: URLSearchParams, userId: string | null): Promise<Response> {
+async function press(decision: "allow" | "deny", fields: URLSearchParams, userId: string | null, orders?: string): Promise<Response> {
   const cookie = userId ? (await startSession(userId)).split(";")[0]! : "";
   const body = new URLSearchParams(fields);
   body.set("decision", decision);
+  if (orders) body.set("orders", orders);
   return decide(new Request(`${SITE}/oauth/decision`, { method: "POST", body, headers: { cookie, host: "twiggy.test", "x-forwarded-proto": "https" } }));
 }
 
 const answerOf = (res: Response) => new URL(res.headers.get("location")!).searchParams;
 
-async function connected(app = newApp()) {
+async function connected(app = newApp(), orders?: string) {
   const { db, userId } = await newUser({ diet: "veg", allergens: ["peanut"], city: "Pune" });
   await app.connect();
-  const answer = answerOf(await press("allow", app.kept.sentTo!.searchParams, userId));
+  const answer = answerOf(await press("allow", app.kept.sentTo!.searchParams, userId, orders));
   await app.connect(answer.get("code")!);
   return { ...app, db, userId, answer };
 }
 
-async function profileFor(accessToken: string) {
+async function callTool(accessToken: string, name: string, args: object = {}) {
   const res = await toSite(`${SITE}/mcp`, {
     method: "POST",
     headers: { Authorization: `Bearer ${accessToken}` },
-    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "get_profile", arguments: {} } }),
+    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } }),
   });
-  return res.status === 200 ? (await res.json()).result.structuredContent : res.status;
+  if (res.status !== 200) return res.status;
+  const { result } = await res.json();
+  return result.structuredContent ?? JSON.parse(result.content[0].text);
+}
+
+const profileFor = (accessToken: string) => callTool(accessToken, "get_profile");
+
+/** Fills the cart, makes the bill and sends the yes. Returns what place_order answered. */
+async function orderWith(accessToken: string) {
+  expect(await callTool(accessToken, "add_to_cart", { dish_id: await someDish(accessToken) })).toMatchObject({ item_count: 1 });
+  const { confirmation_id } = await callTool(accessToken, "preview_order");
+  return callTool(accessToken, "place_order", { confirmation_id });
+}
+
+async function someDish(accessToken: string): Promise<string> {
+  const found = await callTool(accessToken, "search_restaurants", {});
+  return found.restaurants[0].matching_dishes[0].dish_id;
 }
 
 const askToken = async (form: Record<string, string>) => {
@@ -98,6 +115,30 @@ describe("connecting an app", () => {
     expect(app.answer.get("state")).toBe("state-1");
     expect(app.answer.get("iss")).toBe(SITE);
     expect(await profileFor(app.kept.tokens!.access_token)).toMatchObject({ diet: "veg", allergens: ["peanut"], city: "Pune" });
+  });
+
+  it("may place orders when the user allows it", async () => {
+    const { kept } = await connected(newApp(), "yes");
+    const order = await orderWith(kept.tokens!.access_token);
+    expect(order.status).toBe("PLACED");
+    expect(await callTool(kept.tokens!.access_token, "cancel_order", { order_id: order.order_id })).toMatchObject({ status: "CANCELLED" });
+  });
+
+  it("can only fill the cart when the user wants to order alone, also after renewing its token", async () => {
+    const { kept, connect, db, userId } = await connected(newApp(), "no");
+    const refused = { error: { code: "NOT_PERMITTED", message: expect.stringContaining(SITE) } };
+    expect(await orderWith(kept.tokens!.access_token)).toMatchObject(refused);
+    const old = kept.tokens!.access_token;
+    await connect();
+    expect(kept.tokens!.access_token).not.toBe(old);
+    expect(await callTool(kept.tokens!.access_token, "place_order", { confirmation_id: "x" })).toMatchObject(refused);
+    expect(await callTool(kept.tokens!.access_token, "cancel_order", { order_id: "x" })).toMatchObject(refused);
+    expect(await listMcpTokens(db, userId)).toMatchObject([{ canOrder: false }]);
+  });
+
+  it("cannot order if the form came without a choice", async () => {
+    const { kept } = await connected();
+    expect(await orderWith(kept.tokens!.access_token)).toMatchObject({ error: { code: "NOT_PERMITTED" } });
   });
 
   it("tells the app when the user presses Cancel", async () => {

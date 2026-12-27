@@ -48,7 +48,8 @@ export async function readAuthRequest(db: Db, params: URLSearchParams, origin: s
 }
 
 /** The user pressed Allow. Returns the address that hands the app its one-time code. */
-export async function allow(db: Db, userId: string, { client, redirectUri, state, challenge }: AuthRequest, origin: string): Promise<string> {
+export async function allow(db: Db, userId: string, request: AuthRequest, canOrder: boolean, origin: string): Promise<string> {
+  const { client, redirectUri, state, challenge } = request;
   const code = newSecret();
   const now = Date.now();
   await db.delete(oauthCodes).where(lt(oauthCodes.expiresAt, new Date(now)));
@@ -58,6 +59,7 @@ export async function allow(db: Db, userId: string, { client, redirectUri, state
     userId,
     redirectUri,
     challenge,
+    canOrder,
     expiresAt: new Date(now + CODE_LIFETIME_MS),
   });
   return backTo(redirectUri, origin, { code, state });

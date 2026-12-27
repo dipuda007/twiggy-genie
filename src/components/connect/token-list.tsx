@@ -10,7 +10,7 @@ export function TokenList({ tokens, onRevoke }: { tokens: AccessToken[]; onRevok
           <span className="min-w-0 flex-1">
             <span className="block font-semibold wrap-anywhere">{token.label}</span>
             <span className="text-sm text-ink-soft">
-              {token.is_app ? "App connected" : "Token made"} {shortDate(token.created_at)}, expires {shortDate(token.expires_at)}
+              {token.can_order ? "Can place orders" : "Can only fill the cart"}. {token.is_app ? "App connected" : "Token made"} {shortDate(token.created_at)}, expires {shortDate(token.expires_at)}
             </span>
           </span>
           <button

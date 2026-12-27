@@ -29,6 +29,8 @@ interface ToolSpec<I extends z.ZodObject, O extends z.ZodObject> {
   input: I;
   output: O;
   annotations: ToolAnnotations;
+  /** Places or cancels an order, which the user can forbid when connecting an app. */
+  needsOrderPermission?: true;
   run: (db: Db, userId: string, input: z.output<I>) => Promise<z.output<O>>;
 }
 
@@ -41,10 +43,14 @@ function text(value: string) {
 /**
  * Builds a server bound to one user. The user id comes from the bearer token and is never a
  * tool argument, so no prompt can make a tool act for somebody else. `origin` is the address of
- * this site, for links that people open in a browser.
+ * this site, for links that people open in a browser. `canOrder` is what the user allowed this app.
  */
-export function createMcpServer(userId: string, origin: string): McpServer {
-  const server = new McpServer({ name: "twiggy", version: "1.0.0" }, { instructions: INSTRUCTIONS });
+export function createMcpServer(userId: string, origin: string, canOrder = true): McpServer {
+  const cartOnly =
+    "The user lets this app fill the cart, but not place or cancel orders. " +
+    `They can do that themselves at ${origin}, where the same cart is waiting.`;
+  const instructions = canOrder ? INSTRUCTIONS : `${INSTRUCTIONS}\n${cartOnly} So after preview_order, send them there and do not ask for a yes.`;
+  const server = new McpServer({ name: "twiggy", version: "1.0.0" }, { instructions });
   const handlers = new Map<string, Handler>();
 
   function tool<I extends z.ZodObject, O extends z.ZodObject>(name: string, spec: ToolSpec<I, O>) {
@@ -53,6 +59,7 @@ export function createMcpServer(userId: string, origin: string): McpServer {
       // A client that sent a limit we do not know must hear that it was not applied.
       const note = ignored.length > 0 ? [text(`Ignored unknown arguments: ${ignored.join(", ")}.`)] : [];
       try {
+        if (spec.needsOrderPermission && !canOrder) throw new DomainError("NOT_PERMITTED", cartOnly);
         const result = await spec.run(await getDb(), userId, spec.input.parse(args));
         return { structuredContent: result, content: [text(JSON.stringify(result)), ...note] };
       } catch (error) {
@@ -168,6 +175,7 @@ export function createMcpServer(userId: string, origin: string): McpServer {
     input: s.placeOrderInput,
     output: s.orderView,
     annotations: COMMIT,
+    needsOrderPermission: true,
     run: (db, id, input) => placeOrder(db, id, input.confirmation_id),
   });
 
@@ -186,6 +194,7 @@ export function createMcpServer(userId: string, origin: string): McpServer {
     input: s.cancelOrderInput,
     output: s.orderView,
     annotations: COMMIT,
+    needsOrderPermission: true,
     run: (db, id, input) => cancelOrder(db, id, input.order_id),
   });
 

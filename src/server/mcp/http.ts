@@ -59,7 +59,7 @@ export async function handleMcpPost(req: Request): Promise<Response> {
     headers.set("content-type", "application/json");
 
     const transport = new WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
-    await createMcpServer(user.id, new URL(req.url).origin).connect(transport);
+    await createMcpServer(user.id, new URL(req.url).origin, user.canOrder).connect(transport);
     return withCors(await transport.handleRequest(new Request(req.url, { method: "POST", headers }), { parsedBody: body }));
   } catch (error) {
     return rejected(error, req);

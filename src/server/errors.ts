@@ -17,6 +17,7 @@ const BAD_VALUE = ["22021", "22P02", "22003"];
 
 const HTTP_STATUS: Partial<Record<ErrorCode, number>> = {
   UNAUTHORIZED: 401,
+  NOT_PERMITTED: 403,
   NOT_FOUND: 404,
   INVALID_INPUT: 400,
   RATE_LIMITED: 429,

@@ -8,7 +8,7 @@ import { runAttacks } from "@/server/safety/attacks";
 it("stops every attack and leaves no users behind", async () => {
   const db = await getDb();
   const results = await runAttacks(db, "http://localhost");
-  expect(results).toHaveLength(9);
+  expect(results).toHaveLength(10);
   expect(results.filter(({ stopped }) => !stopped)).toEqual([]);
   expect(await db.select().from(users).where(eq(users.name, "Attack test"))).toEqual([]);
 });

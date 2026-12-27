@@ -24,7 +24,8 @@ export function POST(req: Request) {
 
     async function decide(): Promise<string> {
       const request = await readAuthRequest(db, form, origin);
-      return form.get("decision") === "allow" ? allow(db, user.id, request, origin) : deny(request, origin);
+      if (form.get("decision") !== "allow") return deny(request, origin);
+      return allow(db, user.id, request, form.get("orders") === "yes", origin);
     }
   });
 }

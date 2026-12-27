@@ -13,7 +13,7 @@ Order food from any AI assistant, over MCP.
 
 Both are from the live site, with the waiting time cut out of the recording. Every reply shows the tool calls behind it, and nothing is ordered before a yes.
 
-**[Try to break it](https://twiggy-genie-seven-pi.vercel.app/safety):** one button tries nine forbidden things on the real MCP tools, such as slipping in an allergen or using one yes twice, and shows what the server answers. No account is needed.
+**[Try to break it](https://twiggy-genie-seven-pi.vercel.app/safety):** one button tries ten forbidden things on the real MCP tools, such as slipping in an allergen or using one yes twice, and shows what the server answers. No account is needed.
 
 The project has three parts:
 
@@ -152,7 +152,8 @@ With Gemini 3.1 Flash-Lite, 15 of 15 tasks ended with a correct order, or with n
 | Bonus | Hinglish | Done | [reader](src/server/agent/reader) |
 | Bonus | Suggestions by time of day | Done | [suggestions.tsx](src/components/cart/suggestions.tsx) |
 | Bonus | Group orders from a shared link | Done. Each friend's dishes are checked against that friend's diet and allergies | [group.ts](src/server/commerce/group.ts), [friends.ts](src/server/commerce/friends.ts) |
-| Extra | [Try to break it](https://twiggy-genie-seven-pi.vercel.app/safety): nine attacks on the real tools | Done | [attacks.ts](src/server/safety/attacks.ts) |
+| Extra | [Try to break it](https://twiggy-genie-seven-pi.vercel.app/safety): ten attacks on the real tools | Done | [attacks.ts](src/server/safety/attacks.ts) |
+| Extra | Permissions per assistant: it may place orders, or only fill the cart. The server refuses the rest | Done | [server.ts](src/server/mcp/server.ts), [consent-form.tsx](src/components/connect/consent-form.tsx) |
 | Extra | OAuth sign-in for MCP clients | Done. Claude Code 2.1 signs in, connects and renews its token on the live site. Not tried yet from the Claude app or Cursor | [oauth](src/server/oauth) |
 
 ## Other checks
@@ -166,7 +167,7 @@ With Gemini 3.1 Flash-Lite, 15 of 15 tasks ended with a correct order, or with n
 
 ## Known limits
 
-- The server cannot tell whether an outside MCP client really asked its user before calling `place_order`. Genie can, because its model is never given that tool.
+- The server cannot tell whether an outside MCP client really asked its user before calling `place_order`. Genie can, because its model is never given that tool. If you do not trust a client, connect it with "It may only fill my cart" and check out on the site yourself.
 - Delivery is simulated and finishes in about five minutes, whatever the ETA says.
 - Genie cannot plan an order for later, take coupons, or deliver to another address than the one in the profile. It says so when asked.
 - In a group order the host gets the whole bill. The app shows each friend's part but does not split payment, because no payment is taken at all.

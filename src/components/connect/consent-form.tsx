@@ -6,7 +6,15 @@ import { Button } from "../ui/button";
 const CAN = [
   "See your name, food rules, budget, delivery address and past orders",
   "Search, change your cart and make a link for friends",
-  "Place and cancel orders. Twiggy tells it to show you the bill and wait for your yes, but cannot see whether it did",
+];
+
+const ORDERS = [
+  {
+    value: "yes",
+    label: "It may place and cancel orders",
+    about: "Twiggy tells it to show you the bill and wait for your yes, but cannot see whether it did.",
+  },
+  { value: "no", label: "It may only fill my cart", about: "You check out on this site yourself. The server refuses an order from the app." },
 ];
 
 /** A plain form without a script, so it works in the small windows that some apps open. */
@@ -30,7 +38,19 @@ export function ConsentForm({ request, user, fields }: { request: AuthRequest; u
             <li key={ability}>{ability}</li>
           ))}
         </ul>
-        <p className="mt-3">It cannot see your password or change your profile. Your food rules are checked on every order.</p>
+        <fieldset className="mt-5 space-y-3">
+          <legend className="mb-2 font-semibold">And orders?</legend>
+          {ORDERS.map(({ value, label, about }) => (
+            <label key={value} className="flex min-h-11 cursor-pointer gap-3">
+              <input type="radio" name="orders" value={value} defaultChecked={value === "yes"} className="mt-1 size-5 shrink-0 accent-action" />
+              <span>
+                <span className="block font-semibold">{label}</span>
+                <span className="block text-ink-soft">{about}</span>
+              </span>
+            </label>
+          ))}
+        </fieldset>
+        <p className="mt-5">It cannot see your password or change your profile. Your food rules are checked on every order.</p>
       </div>
       <div className="border-l-4 border-marigold bg-paper p-4">
         <p>

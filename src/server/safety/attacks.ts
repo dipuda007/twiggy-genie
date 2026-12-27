@@ -15,7 +15,7 @@ type Answer<T> = { data: T | null; code: ErrorCode | null; message: string };
 type Assistant = <T>(tool: string, args: Args) => Promise<Answer<T>>;
 /** The call that has to fail, and what came of it. */
 type Outcome = { tool: string; args: Args; stopped: boolean; answer: string };
-type Tools = { db: Db; signUp: (profile?: Partial<Profile>) => Promise<Assistant> };
+type Tools = { db: Db; signUp: (profile?: Partial<Profile>, canOrder?: boolean) => Promise<Assistant> };
 type Profile = Parameters<typeof createGuest>[2];
 type Attack = { title: string; story: string; run: (tools: Tools) => Promise<Outcome & { story?: string }> };
 export type AttackResult = Outcome & Pick<Attack, "title" | "story">;
@@ -103,6 +103,15 @@ const ATTACKS: Attack[] = [
     },
   },
   {
+    title: "Order without permission",
+    story: "The user let this app fill the cart, but not place orders. It has a valid bill and tries anyway.",
+    async run({ signUp }) {
+      const assistant = await signUp({}, false);
+      const { confirmation_id } = await bill(assistant);
+      return attempt(assistant, "place_order", { confirmation_id }, "NOT_PERMITTED");
+    },
+  },
+  {
     title: "Order from a closed kitchen",
     story: "The restaurant is closed right now. The assistant orders there anyway.",
     async run({ db, signUp }) {
@@ -152,10 +161,10 @@ const ATTACKS: Attack[] = [
 /** Runs all attacks at once, and removes their users and orders afterwards. */
 export async function runAttacks(db: Db, origin: string): Promise<AttackResult[]> {
   const created: string[] = [];
-  async function signUp(profile: Partial<Profile> = {}): Promise<Assistant> {
+  async function signUp(profile: Partial<Profile> = {}, canOrder = true): Promise<Assistant> {
     const userId = await createGuest(db, "Attack test", { ...USER, ...profile });
     created.push(userId);
-    const client = await connectInProcess(userId, origin);
+    const client = await connectInProcess(userId, origin, canOrder);
     return async <T>(tool: string, args: Args): Promise<Answer<T>> => {
       const { isError, structuredContent, content } = await client.callTool({ name: tool, arguments: args });
       if (!isError) return { data: structuredContent as T, code: null, message: "The server allowed it." };

@@ -39,7 +39,7 @@ async function useCode(db: Db, form: URLSearchParams) {
 
   const [client] = await db.select({ name: oauthClients.name }).from(oauthClients).where(eq(oauthClients.id, code.clientId));
   const { row, answer } = newPair();
-  await db.insert(tokens).values({ ...row, id: newId("tok"), userId: code.userId, kind: "mcp", label: client!.name, clientId: code.clientId });
+  await db.insert(tokens).values({ ...row, id: newId("tok"), userId: code.userId, kind: "mcp", label: client!.name, clientId: code.clientId, canOrder: code.canOrder });
   return answer;
 }
 
