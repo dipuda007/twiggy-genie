@@ -203,6 +203,7 @@ erDiagram
 - Partial unique indexes allow one pending confirmation and one open group per user.
 - Tokens, sessions, one-time codes and friends' secrets are stored as SHA-256 hashes, passwords as salted scrypt.
 - Row level security is on for all tables with no policies, which shuts out Supabase's public REST API.
+- Each database connection carries one query at a time (`max_pipeline: 1`). By default the driver sends several ahead on a busy connection. Through Supabase's transaction pooler, some of those answers never came back, and parallel tool calls hung. The tests could not show this, because they run on an embedded Postgres. The attack page found it on its first live run.
 
 ## Search and ETA
 

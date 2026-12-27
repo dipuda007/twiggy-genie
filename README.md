@@ -185,6 +185,6 @@ AI tools are allowed in this round. This is what was used.
 | 24 Dec | Claude Code (Claude Opus 5.6) | Ran the second Gemini eval, wrote the test with an outside assistant, and fixed what both found |
 | 25 Dec | Claude Code (Claude Opus 5.6) | Made replies faster and search answers clearer, ran the third Gemini eval, and fixed what it found |
 | 26 Dec | Claude Code (Claude Opus 5.6) | Repeated the evals on the new code, and fixed a suggestion that did not work in every city |
-| 27 Dec | Claude Code (Claude Opus 5.6) | Fixed the failure of the last eval, compared this README with other public entries, and added the recording, the code links and the page with the attacks |
+| 27 Dec | Claude Code (Claude Opus 5.6) | Fixed the failure of the last eval, compared this README with other public entries, and added the recording, the code links and the page with the attacks. That page hung on the live database, which led to a fix for parallel queries |
 
 Genie itself uses the language model named in the chat window.
