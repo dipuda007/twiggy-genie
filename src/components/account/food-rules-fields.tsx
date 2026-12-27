@@ -60,7 +60,7 @@ export function FoodRulesFields({ initial }: { initial?: Pick<Profile, "diet" | 
 
 function AllergenChip({ allergen, checked }: { allergen: string; checked: boolean }) {
   return (
-    <label className="flex min-h-11 items-center gap-1.5 rounded-lg border-2 border-ink bg-paper px-3 has-checked:border-ink has-checked:bg-ink has-checked:text-paper has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-action">
+    <label className="flex min-h-11 items-center gap-1.5 rounded-lg border border-line bg-paper px-3 has-checked:border-ink has-checked:bg-ink has-checked:text-paper has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-action">
       <input type="checkbox" name="allergens" value={allergen} defaultChecked={checked} className="peer sr-only" />
       <span className="hidden peer-checked:inline">
         <Icon name="check" className="size-4" />

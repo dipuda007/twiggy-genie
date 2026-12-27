@@ -28,7 +28,7 @@ export function CartPanel({ cart, error, profile, locked, onQuantity, onClear, o
   return (
     <div className="space-y-3">
       {error && <ErrorBox>{error}</ErrorBox>}
-      <Bill copy="yellow" title={cart?.restaurant?.name ?? "Your cart"} side={cart?.restaurant && itemCount(cart)}>
+      <Bill title={cart?.restaurant?.name ?? "Your cart"} side={cart?.restaurant && itemCount(cart)}>
         {!cart && !error && <p className="text-ink-soft">Loading your cart.</p>}
         {cart?.item_count === 0 && (
           <>
@@ -38,7 +38,7 @@ export function CartPanel({ cart, error, profile, locked, onQuantity, onClear, o
         )}
         {cart && cart.item_count > 0 && (
           <>
-            <ul className="border-t-2 border-ink">
+            <ul className="border-t border-rule">
               {cart.items.map((item) => (
                 <CartLine
                   key={item.dish_id}
@@ -54,7 +54,7 @@ export function CartPanel({ cart, error, profile, locked, onQuantity, onClear, o
                 <span>{rupees(friendsTotal)}</span>
               </p>
             )}
-            <p className="flex items-baseline justify-between border-b-2 border-ink py-2">
+            <p className="flex items-baseline justify-between border-b border-rule py-2">
               <span className="font-semibold">Total, no extra fees</span>
               <span className="text-2xl font-bold">{rupees(cart.total)}</span>
             </p>

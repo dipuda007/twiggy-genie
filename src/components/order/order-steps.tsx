@@ -14,7 +14,7 @@ export function OrderSteps({ order }: { order: OrderView }) {
         const current = status === order.status;
         return (
           <li key={status} aria-current={current ? "step" : undefined} className="flex items-center gap-2">
-            <span className={`grid size-5 place-items-center border-2 ${at ? "border-ink bg-ink text-paper" : "border-rule"}`}>
+            <span className={`grid size-5 place-items-center rounded-full border ${at ? "border-ink bg-ink text-paper" : "border-line"}`}>
               {at && <Icon name="check" className="size-3.5" />}
             </span>
             <span className={current ? "font-semibold" : at ? "" : "text-ink-soft"}>{STATUS_LABELS[status]}</span>

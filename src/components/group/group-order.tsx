@@ -57,7 +57,7 @@ export function GroupOrder({ code }: { code: string }) {
           {note}
         </p>
       ))}
-      <Bill copy="yellow" title="Your dishes">
+      <Bill title="Your dishes">
         {me.items.length > 0 ? <BillTable items={me.items} total={me.total} /> : <p>Nothing yet. Pick something from the menu.</p>}
       </Bill>
       <FriendMenu menu={group.menu} chosen={chosen} locked={isSaving} onQuantity={setQuantity} />
@@ -94,7 +94,7 @@ function Ended({ group: { host, restaurant, order, me } }: { group: GroupView })
         Status: <strong>{STATUS_LABELS[order.status]}</strong>
       </p>
       {me && me.items.length > 0 && (
-        <Bill copy="white" title="Your dishes">
+        <Bill title="Your dishes">
           <BillTable items={me.items} total={me.total} />
         </Bill>
       )}

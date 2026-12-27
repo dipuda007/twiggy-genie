@@ -4,7 +4,7 @@ import type { AccessToken } from "@/lib/client/types";
 export function TokenList({ tokens, onRevoke }: { tokens: AccessToken[]; onRevoke: (id: string) => void }) {
   if (tokens.length === 0) return <p className="text-ink-soft">Nothing is connected yet.</p>;
   return (
-    <ul className="border-t-2 border-ink">
+    <ul className="border-t border-rule">
       {tokens.map((token) => (
         <li key={token.id} className="flex items-center gap-3 border-b border-rule py-1">
           <span className="min-w-0 flex-1">

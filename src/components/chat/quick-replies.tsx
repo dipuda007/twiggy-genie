@@ -7,7 +7,7 @@ export function QuickReplies({ replies, onPick }: { replies: string[]; onPick: (
           <button
             type="button"
             onClick={() => onPick(reply)}
-            className="key min-h-11 bg-paper px-4 font-bold hover:bg-yellow-paper"
+            className="min-h-11 rounded-full border border-line px-4 hover:bg-ink/10"
           >
             {reply}
           </button>

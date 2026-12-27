@@ -14,7 +14,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
     <PageShell title="Log in" intro={isForApp && "Log in first. Then you can decide whether the app may order for you."}>
       <LoginForm next={next} />
       {isForApp && (
-        <div className="border-t-2 border-ink pt-4">
+        <div className="border-t border-rule pt-4">
           <p className="mb-3">Only looking around? Connect the app to a throwaway account instead.</p>
           <DemoButton next={next} />
         </div>

@@ -19,7 +19,7 @@ const RUNNING: Record<string, string> = {
 /** Every MCP tool call the genie made for one reply, in order. */
 export function ToolTrace({ steps }: { steps: TraceStep[] }) {
   return (
-    <ol aria-label="Tool calls" className="mb-2 border-l-2 border-rule text-sm">
+    <ol aria-label="Tool calls" className="mb-2 border-l border-line text-sm">
       {steps.map((step) => (
         <li key={step.id}>
           <ToolStep step={step} />

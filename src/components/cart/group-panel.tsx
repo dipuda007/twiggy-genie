@@ -27,7 +27,7 @@ export function GroupPanel({ cart, locked, onShare, onStop, onRemove }: Props) {
   const link = new URL(group.path, window.location.origin).href;
   const message = `Add your dishes to our order from ${cart.restaurant?.name ?? "Khana"}: ${link}`;
   return (
-    <section aria-label="Group order" className="mt-4 border-t-2 border-ink pt-3">
+    <section aria-label="Group order" className="mt-4 border-t border-rule pt-3">
       <h3 className="mb-2 font-semibold">Send this link to your friends</h3>
       <CopyBlock label="link for friends" text={link} />
       <ButtonLink look="plain" className="mt-1 px-0!" href={`https://wa.me/?text=${encodeURIComponent(message)}`} target="_blank" rel="noreferrer">

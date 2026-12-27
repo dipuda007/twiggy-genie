@@ -15,16 +15,16 @@ type Props = {
 export function BillTable({ items, friends = [], total }: Props) {
   const withFood = friends.filter((friend) => friend.items.length > 0);
   return (
-    <table className="w-full border-y-2 border-ink text-left">
+    <table className="w-full border-y border-rule text-left">
       <thead>
         <tr className="border-b border-rule text-sm text-ink-soft">
           <th scope="col" className="w-10 py-1 font-normal">
             Qty
           </th>
-          <th scope="col" className="border-l border-rule px-2 py-1 font-normal">
+          <th scope="col" className="px-2 py-1 font-normal">
             Item
           </th>
-          <th scope="col" className="w-20 border-l border-rule py-1 pl-2 text-right font-normal">
+          <th scope="col" className="w-20 py-1 pl-2 text-right font-normal">
             Amount
           </th>
         </tr>
@@ -58,13 +58,13 @@ function Lines({ items, eater }: { items: Line[]; eater: string | null }) {
       {items.map((item) => (
         <tr key={item.dish_id} className="border-b border-rule align-top">
           <td className="py-1.5">{item.quantity}</td>
-          <td className="border-l border-rule px-2 py-1.5">
+          <td className="px-2 py-1.5">
             <span className="flex items-start gap-2">
               {item.veg_type && <VegMark type={item.veg_type} />}
               <span className="min-w-0 wrap-anywhere">{item.name}</span>
             </span>
           </td>
-          <td className="border-l border-rule py-1.5 pl-2 text-right">{rupees(item.line_total)}</td>
+          <td className="py-1.5 pl-2 text-right">{rupees(item.line_total)}</td>
         </tr>
       ))}
     </tbody>

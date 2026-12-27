@@ -17,7 +17,7 @@ export function OrderCard({ order, onChange }: Props) {
   const lost = useOrderStream(order, onChange);
 
   return (
-    <Bill copy="white" title={order.restaurant.name} side={<StatusStamp order={order} />}>
+    <Bill title={order.restaurant.name} side={<StatusPill order={order} />}>
       <OrderDetails order={order} />
       <RideMap order={order} />
       {lost && (
@@ -47,11 +47,10 @@ export function OrderDetails({ order }: { order: OrderView }) {
   );
 }
 
-/** Looks like a rubber stamp on the bill. */
-function StatusStamp({ order }: { order: OrderView }) {
+function StatusPill({ order }: { order: OrderView }) {
   const colour = order.status === "CANCELLED" ? "border-chilli text-chilli" : "border-veg text-veg";
   return (
-    <span className={`inline-block -rotate-3 rounded-lg border-3 px-2 py-0.5 text-base font-bold ${colour}`}>
+    <span className={`inline-block rounded-full border px-2.5 py-0.5 text-sm font-medium ${colour}`}>
       {STATUS_LABELS[order.status]}
     </span>
   );

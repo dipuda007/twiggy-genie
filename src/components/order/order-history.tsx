@@ -45,8 +45,8 @@ export function OrderHistory() {
       ))}
       {past.length > 0 && (
         <section>
-          <h2 className="mb-3 font-display text-2xl">Past orders</h2>
-          <ul className="border-t-2 border-ink">
+          <h2 className="mb-3 text-xl font-semibold tracking-tight">Past orders</h2>
+          <ul className="border-t border-rule">
             {past.map((order) => (
               <li key={order.order_id} className="border-b border-rule">
                 <PastOrder order={order} />

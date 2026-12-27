@@ -7,7 +7,7 @@ import { Icon } from "../ui/icons";
 import { MicControls } from "./voice-controls";
 
 const MAX_LENGTH = 1000;
-const ROUND = "key grid size-11 place-items-center bg-marigold text-on-marigold disabled:opacity-40";
+const ROUND = "grid size-11 place-items-center rounded-full bg-primary text-on-primary hover:bg-primary/85 disabled:opacity-40";
 
 type Props = {
   inputRef: Ref<HTMLTextAreaElement>;
@@ -57,7 +57,7 @@ export function Composer({ inputRef, placeholder, phase, hasOpenBill, onSend, on
         event.preventDefault();
         submit();
       }}
-      className="panel focus-within:outline-3 focus-within:outline-marigold"
+      className="panel focus-within:border-ink-soft"
     >
       <textarea
         ref={inputRef}
@@ -78,7 +78,7 @@ export function Composer({ inputRef, placeholder, phase, hasOpenBill, onSend, on
           event.preventDefault();
           submit();
         }}
-        className="block field-sizing-content max-h-40 min-h-11 w-full resize-none px-3 pt-2.5 text-base outline-none placeholder:text-ink-soft"
+        className="block field-sizing-content max-h-40 min-h-11 w-full resize-none px-4 pt-3 text-base outline-none placeholder:text-ink-soft"
       />
       {speech.error && (
         <p role="alert" className="px-3 text-sm text-chilli">

@@ -31,7 +31,7 @@ export function ConfirmCard({ entry, active, replying, onConfirm, onChange }: Pr
   if (active) facts.push(["Valid until", clockTime(pending.expires_at)]);
 
   return (
-    <Bill copy={second ? "pink" : "white"} title={second ? "Please confirm again" : "Check your bill"} side={cart.restaurant?.name}>
+    <Bill urgent={second} title={second ? "Please confirm again" : "Check your bill"} side={cart.restaurant?.name}>
       {second && <WhyTwice entry={entry} />}
       <BillTable items={cart.items} friends={cart.group?.friends} total={pending.total} />
       <BillFacts facts={facts} />
@@ -56,7 +56,7 @@ export function ConfirmCard({ entry, active, replying, onConfirm, onChange }: Pr
 function WhyTwice({ entry: { pending } }: { entry: ConfirmEntry }) {
   const limit = pending.cart.budget;
   return (
-    <div className="mb-3 rounded-lg border-2 border-ink px-3 py-2">
+    <div className="mb-3 rounded-lg bg-egg/10 px-3 py-2">
       <p className="font-semibold">Nothing is ordered yet. We ask twice because:</p>
       <ul className="list-disc pl-5">
         {pending.reasons.includes("ABOVE_2000") && <li>the total is above {rupees(HIGH_VALUE_LIMIT)}</li>}

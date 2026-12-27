@@ -1,5 +1,4 @@
 import type { ReactNode } from "react";
-import { ComicText } from "./ui/comic-text";
 
 type Props = {
   title: string;
@@ -13,10 +12,8 @@ type Props = {
 export function PageShell({ title, intro, bare = false, children }: Props) {
   return (
     <main className="mx-auto max-w-3xl px-4 py-8 sm:py-12">
-      <h1 className="font-display text-5xl leading-none sm:text-6xl">
-        <ComicText>{title}</ComicText>
-      </h1>
-      {intro && <p className="mt-3 max-w-prose text-lg">{intro}</p>}
+      <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">{title}</h1>
+      {intro && <p className="mt-3 max-w-prose text-ink-soft">{intro}</p>}
       {children && <div className={`mt-6 space-y-6 ${bare ? "" : "panel p-4 sm:p-6"}`}>{children}</div>}
     </main>
   );

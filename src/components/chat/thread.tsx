@@ -44,15 +44,15 @@ export function Thread({ state, welcome, ...actions }: Props) {
               {...actions}
             />
           ))}
-          {waitingForFirstWord && <p className="waiting font-display text-xl">The genie is thinking...</p>}
-          {state.phase === "resuming" && <p className="waiting font-display text-xl">The genie is still writing this reply...</p>}
+          {waitingForFirstWord && <p className="waiting text-ink-soft">The genie is thinking...</p>}
+          {state.phase === "resuming" && <p className="waiting text-ink-soft">The genie is still writing this reply...</p>}
         </div>
       </div>
       {away && (
         <button
           type="button"
           onClick={toBottom}
-          className="absolute bottom-3 left-1/2 flex min-h-11 -translate-x-1/2 items-center gap-2 rounded-xl border-3 border-ink bg-paper px-4 font-semibold"
+          className="absolute bottom-3 left-1/2 flex min-h-11 -translate-x-1/2 items-center gap-2 rounded-full border border-line bg-paper px-4"
         >
           Latest <Icon name="down" className="size-4" />
         </button>

@@ -16,7 +16,7 @@ export function BudgetMeter({ total, budget }: { total: number; budget: number }
         aria-valuemax={budget}
         aria-valuenow={Math.min(total, budget)}
         aria-valuetext={text}
-        className="mt-1 h-2 border border-ink"
+        className="mt-1 h-1.5 overflow-hidden rounded-full bg-ink/15"
       >
         <div
           className={`h-full ${over ? "bg-chilli" : "bg-ink"}`}

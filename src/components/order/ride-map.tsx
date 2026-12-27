@@ -43,7 +43,7 @@ export function RideMap({ order }: { order: OrderView }) {
 
   return (
     <figure className="mt-4 max-w-lg">
-      <svg viewBox={`0 0 ${WIDTH} ${HEIGHT}`} role="img" aria-label={`Map from ${ride.from.name} to ${ride.to.name}`} className="w-full rounded-xl border-3 border-ink bg-counter">
+      <svg viewBox={`0 0 ${WIDTH} ${HEIGHT}`} role="img" aria-label={`Map from ${ride.from.name} to ${ride.to.name}`} className="w-full rounded-xl border border-line bg-counter">
         <pattern id={grid} width={square} height={square} patternUnits="userSpaceOnUse">
           <path d={`M${square} 0H0V${square}`} fill="none" className="stroke-rule" />
         </pattern>
@@ -67,8 +67,8 @@ export function RideMap({ order }: { order: OrderView }) {
         <rect x={from.x - 8} y={from.y - 8} width="16" height="16" className="fill-paper stroke-ink" strokeWidth="3" />
         <circle cx={to.x} cy={to.y} r="9" className="fill-paper stroke-ink" strokeWidth="3" />
         <g style={{ transform: `translate(${rider.x}px, ${rider.y}px)` }} className="motion-safe:transition-transform motion-safe:duration-1000 motion-safe:ease-linear">
-          <circle r="16" className="fill-marigold stroke-on-marigold" strokeWidth="2.5" />
-          <g fill="none" className="stroke-on-marigold" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <circle r="16" className="fill-primary " />
+          <g fill="none" className="stroke-on-primary" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
             <circle cx="-7" cy="5" r="3" />
             <circle cx="7" cy="5" r="3" />
             <path d="M-4 5h5l4-9H2M7 2 5-4M-9-1h6v3" />

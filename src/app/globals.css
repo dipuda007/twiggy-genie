@@ -1,79 +1,49 @@
 @import "tailwindcss";
 
 /*
- * The look is a comic book: thick ink outlines, hard shadows, dots of cheap print, and speech
- * bubbles. Yellow paper is the running cart, white is the bill to confirm, and pink asks for a second yes.
+ * Black, with one white accent. The neutral greys, thin outlines and the Geist font follow the dark
+ * theme of Vercel's open-source Chatbot template (github.com/vercel/chatbot, Apache 2.0).
+ * Green, amber and red only appear where they mean something.
  */
 :root {
-  color-scheme: light dark;
-  --counter: #cfeefc;
-  --dots: #b3e0f5;
-  --ink: #17121f;
-  --ink-soft: #4a4358;
-  --rule: #b9b3c4;
-  --paper: #ffffff;
-  --band: #c4221a;
-  --on-band: #ffffff;
-  --action: #17121f;
-  --marigold: #ffc928;
-  --on-marigold: #17121f;
-  --shadow: #17121f;
-  --chilli: #b3140d;
-  --veg: #0a7a34;
-  --egg: #946200;
-  --nonveg: #9a3412;
-  --yellow-paper: #ffe27a;
-  --yellow-rule: #c99b1a;
-  --pink-paper: #ffc6d3;
-  --pink-rule: #d9809a;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --counter: #1a1430;
-    --dots: #2a2147;
-    --ink: #fff4dc;
-    --ink-soft: #c3b8d9;
-    --rule: #5a4e7a;
-    --paper: #2a2147;
-    --band: #a51b14;
-    --action: #ffc928;
-    --shadow: #000000;
-    --chilli: #ff9d92;
-    --veg: #5fd08a;
-    --egg: #f0bb4e;
-    --nonveg: #ff9a72;
-    --yellow-paper: #4a3a0c;
-    --yellow-rule: #94782a;
-    --pink-paper: #5a2036;
-    --pink-rule: #a3506c;
-  }
+  color-scheme: dark;
+  --counter: #0a0a0a;
+  --paper: #141414;
+  --ink: #ededed;
+  --ink-soft: #a3a3a3;
+  /* Between things, and around things that can be pressed or filled in. */
+  --rule: #262626;
+  --line: #444444;
+  --primary: #ededed;
+  --on-primary: #0a0a0a;
+  --action: #ffffff;
+  --chilli: #ff8a8a;
+  --veg: #4ade80;
+  --egg: #fbbf24;
+  --nonveg: #fb923c;
 }
 
 @theme inline {
   --color-counter: var(--counter);
+  --color-paper: var(--paper);
   --color-ink: var(--ink);
   --color-ink-soft: var(--ink-soft);
   --color-rule: var(--rule);
-  --color-paper: var(--paper);
-  --color-band: var(--band);
-  --color-on-band: var(--on-band);
+  --color-line: var(--line);
+  --color-primary: var(--primary);
+  --color-on-primary: var(--on-primary);
   --color-action: var(--action);
-  --color-marigold: var(--marigold);
-  --color-on-marigold: var(--on-marigold);
   --color-chilli: var(--chilli);
-  --color-yellow-paper: var(--yellow-paper);
-  --color-pink-paper: var(--pink-paper);
   --color-veg: var(--veg);
   --color-egg: var(--egg);
   --color-nonveg: var(--nonveg);
-  --font-sans: var(--font-anek), "Nirmala UI", system-ui, sans-serif;
-  --font-display: var(--font-bangers), "Nirmala UI", Impact, sans-serif;
+  --font-sans: var(--font-geist), "Nirmala UI", system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
 }
 
 @layer base {
   body {
-    background: var(--counter) radial-gradient(var(--dots) 22%, transparent 24%) 0 0 / 14px 14px;
+    background: var(--counter);
     color: var(--ink);
     font-family: var(--font-sans);
     font-variant-numeric: tabular-nums;
@@ -87,7 +57,7 @@
   }
 
   :focus-visible {
-    outline: 3px solid var(--action);
+    outline: 2px solid var(--action);
     outline-offset: 2px;
   }
 
@@ -97,93 +67,16 @@
 }
 
 @layer components {
-  /* Everything that is drawn as an own thing on the page: an outline and a hard shadow, as if printed. */
   .panel {
     background: var(--paper);
-    border: 3px solid var(--ink);
+    border: 1px solid var(--rule);
     border-radius: 14px;
-    box-shadow: 5px 5px 0 var(--shadow);
   }
 
-  /* Sun rays behind the genie. */
-  .rays {
-    background: repeating-conic-gradient(from 0deg at 50% 70%, var(--yellow-paper) 0 10deg, var(--marigold) 10deg 20deg);
+  /* A soft light from above, behind the first screen of the landing page. */
+  .glow {
+    background: radial-gradient(56rem 28rem at 50% -6rem, rgb(255 255 255 / 0.13), transparent 70%);
   }
-
-  /* The tail points to the speaker. It is a rotated square that covers a piece of the outline. */
-  .bubble {
-    position: relative;
-    border: 3px solid var(--ink);
-    border-radius: 20px;
-    box-shadow: 4px 4px 0 var(--shadow);
-  }
-
-  .bubble::after {
-    content: "";
-    position: absolute;
-    width: 14px;
-    height: 14px;
-    background: inherit;
-    border: solid var(--ink);
-    border-width: 0 0 3px 3px;
-  }
-
-  .bubble-left::after {
-    top: min(22px, calc(50% - 7px));
-    left: -10px;
-    transform: rotate(45deg);
-  }
-
-  .bubble-right::after {
-    top: min(22px, calc(50% - 7px));
-    right: -10px;
-    transform: rotate(-135deg);
-  }
-
-  .bubble-down::after {
-    bottom: -10px;
-    left: 48px;
-    transform: rotate(-45deg);
-  }
-
-  /* A key that goes down when it is pressed. */
-  .key {
-    border: 3px solid var(--ink);
-    border-radius: 12px;
-    box-shadow: 3px 3px 0 var(--shadow);
-  }
-
-  .key:enabled:active,
-  a.key:active {
-    transform: translate(3px, 3px);
-    box-shadow: none;
-  }
-
-  .key:disabled {
-    box-shadow: none;
-  }
-}
-
-/* Bangers leans to the right and has no lowercase letters, so it needs some air. */
-.font-display {
-  letter-spacing: 0.03em;
-}
-
-/* A bill changes the paper and rule colours for everything inside it. */
-.bill-yellow {
-  --paper: var(--yellow-paper);
-  --rule: var(--yellow-rule);
-}
-
-.bill-pink {
-  --paper: var(--pink-paper);
-  --rule: var(--pink-rule);
-}
-
-/* On coloured paper the soft ink needs more weight to stay readable. */
-.bill-yellow,
-.bill-pink {
-  --ink-soft: color-mix(in srgb, var(--ink) 82%, var(--paper));
 }
 
 .sheet {
@@ -196,7 +89,7 @@
 }
 
 .sheet::backdrop {
-  background: rgb(6 20 15 / 0.6);
+  background: rgb(0 0 0 / 0.7);
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -206,10 +99,6 @@
 
   .waiting {
     animation: waiting 1.2s ease-in-out infinite;
-  }
-
-  .floating {
-    animation: floating 3s ease-in-out infinite;
   }
 }
 
@@ -222,11 +111,5 @@
 @keyframes waiting {
   50% {
     opacity: 0.35;
-  }
-}
-
-@keyframes floating {
-  50% {
-    transform: translateY(-8px);
   }
 }

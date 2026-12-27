@@ -7,7 +7,7 @@ const STEP = "grid size-11 place-items-center hover:bg-ink/10 disabled:opacity-4
 
 export function QuantityStepper({ dish, quantity, locked, onQuantity }: Props) {
   return (
-    <div role="group" aria-label={`Quantity of ${dish}`} className="flex items-center border border-ink">
+    <div role="group" aria-label={`Quantity of ${dish}`} className="flex items-center rounded-lg border border-line">
       <button type="button" className={STEP} aria-label={`One less ${dish}`} disabled={locked} onClick={() => onQuantity(quantity - 1)}>
         <Icon name="minus" />
       </button>

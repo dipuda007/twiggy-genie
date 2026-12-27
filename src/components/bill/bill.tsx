@@ -1,24 +1,20 @@
 import type { ReactNode } from "react";
-import { ComicText } from "../ui/comic-text";
-
-const COPIES = { white: "", yellow: "bill-yellow", pink: "bill-pink" } as const;
 
 type BillProps = {
-  copy: keyof typeof COPIES;
+  /** For a bill that asks for a second yes. Its outline is amber. */
+  urgent?: boolean;
   title: string;
   /** Small text next to the title, for example the order number. */
   side?: ReactNode;
   children: ReactNode;
 };
 
-/** The colour of the paper says what the bill is for: yellow is the cart, white asks for a yes, pink for a second one. */
-export function Bill({ copy, title, side, children }: BillProps) {
+/** The cart, the bill to confirm and the placed order all look like this. */
+export function Bill({ urgent = false, title, side, children }: BillProps) {
   return (
-    <article className={`panel ${COPIES[copy]} px-4 pt-4 pb-4 text-ink sm:px-5`}>
+    <article className={`panel p-4 sm:p-5 ${urgent ? "border-egg" : ""}`}>
       <header className="mb-3 flex items-baseline justify-between gap-3">
-        <h2 className="font-display text-2xl leading-tight">
-          <ComicText>{title}</ComicText>
-        </h2>
+        <h2 className="text-lg font-semibold tracking-tight">{title}</h2>
         {side && <div className="shrink-0 text-sm text-ink-soft">{side}</div>}
       </header>
       {children}
