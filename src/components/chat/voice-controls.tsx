@@ -1,7 +1,7 @@
 import { VOICE_LANGUAGES, type VoiceLanguage } from "@/lib/client/use-voice";
 import { Icon } from "../ui/icons";
 
-const TOOL = "grid size-11 place-items-center rounded-sm hover:bg-ink/10";
+const TOOL = "grid size-11 place-items-center rounded-lg hover:bg-ink/10";
 const PRESSED = "bg-chilli/15 text-chilli";
 
 type MicProps = {

@@ -44,7 +44,7 @@ function ToolStep({ step }: { step: TraceStep }) {
           {step.ms !== null && `, ${step.ms} ms`}
           {step.ok === false && ", refused or failed"}
         </p>
-        <pre className="overflow-x-auto bg-paper p-2 whitespace-pre-wrap wrap-anywhere">
+        <pre className="overflow-x-auto rounded-lg bg-counter p-2 whitespace-pre-wrap wrap-anywhere">
           {JSON.stringify(step.args, null, 2)}
         </pre>
       </div>

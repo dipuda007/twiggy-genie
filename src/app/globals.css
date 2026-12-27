@@ -1,50 +1,52 @@
 @import "tailwindcss";
 
 /*
- * The look is an Indian cash memo book on a steel counter: one bottle-green ink, ruled
- * paper, and three coloured copies. Yellow is the running cart, white is the bill you
- * confirm, and pink is the copy that needs a second yes.
+ * The look is a comic book: thick ink outlines, hard shadows, dots of cheap print, and speech
+ * bubbles. Yellow paper is the running cart, white is the bill to confirm, and pink asks for a second yes.
  */
 :root {
   color-scheme: light dark;
-  --counter: #e4eae7;
-  --ink: #12261f;
-  --ink-soft: #475a52;
-  --rule: #b4c2bb;
+  --counter: #cfeefc;
+  --dots: #b3e0f5;
+  --ink: #17121f;
+  --ink-soft: #4a4358;
+  --rule: #b9b3c4;
   --paper: #ffffff;
-  --band: #0c4b3a;
+  --band: #c4221a;
   --on-band: #ffffff;
-  --action: #0c4b3a;
-  --on-action: #ffffff;
-  --marigold: #f6c637;
-  --chilli: #a3201b;
+  --action: #17121f;
+  --marigold: #ffc928;
+  --on-marigold: #17121f;
+  --shadow: #17121f;
+  --chilli: #b3140d;
   --veg: #0a7a34;
   --egg: #946200;
   --nonveg: #9a3412;
-  --yellow-paper: #fbe9a2;
-  --yellow-rule: #cfb24a;
-  --pink-paper: #f8d2d4;
-  --pink-rule: #d9969b;
+  --yellow-paper: #ffe27a;
+  --yellow-rule: #c99b1a;
+  --pink-paper: #ffc6d3;
+  --pink-rule: #d9809a;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --counter: #0e1814;
-    --ink: #e9f0ec;
-    --ink-soft: #a5b8af;
-    --rule: #3a4d45;
-    --paper: #1a2722;
-    --band: #0a3428;
-    --action: #f6c637;
-    --on-action: #1c1700;
+    --counter: #1a1430;
+    --dots: #2a2147;
+    --ink: #fff4dc;
+    --ink-soft: #c3b8d9;
+    --rule: #5a4e7a;
+    --paper: #2a2147;
+    --band: #a51b14;
+    --action: #ffc928;
+    --shadow: #000000;
     --chilli: #ff9d92;
     --veg: #5fd08a;
     --egg: #f0bb4e;
     --nonveg: #ff9a72;
-    --yellow-paper: #332c0f;
-    --yellow-rule: #76682a;
-    --pink-paper: #431f23;
-    --pink-rule: #8d4b51;
+    --yellow-paper: #4a3a0c;
+    --yellow-rule: #94782a;
+    --pink-paper: #5a2036;
+    --pink-rule: #a3506c;
   }
 }
 
@@ -57,19 +59,21 @@
   --color-band: var(--band);
   --color-on-band: var(--on-band);
   --color-action: var(--action);
-  --color-on-action: var(--on-action);
   --color-marigold: var(--marigold);
+  --color-on-marigold: var(--on-marigold);
   --color-chilli: var(--chilli);
+  --color-yellow-paper: var(--yellow-paper);
+  --color-pink-paper: var(--pink-paper);
   --color-veg: var(--veg);
   --color-egg: var(--egg);
   --color-nonveg: var(--nonveg);
   --font-sans: var(--font-anek), "Nirmala UI", system-ui, sans-serif;
-  --font-display: var(--font-rozha), "Nirmala UI", Georgia, serif;
+  --font-display: var(--font-bangers), "Nirmala UI", Impact, sans-serif;
 }
 
 @layer base {
   body {
-    background: var(--counter);
+    background: var(--counter) radial-gradient(var(--dots) 22%, transparent 24%) 0 0 / 14px 14px;
     color: var(--ink);
     font-family: var(--font-sans);
     font-variant-numeric: tabular-nums;
@@ -92,13 +96,80 @@
   }
 }
 
-/* A bill changes the paper and rule colours for everything inside it. */
-.bill {
-  background: var(--paper);
-  /* Half-round holes along the top edge, where the sheet was torn off the pad. */
-  mask: radial-gradient(circle at 50% 0, transparent 4px, #000 4.5px) 50% 0 / 14px 100% repeat-x;
+@layer components {
+  /* Everything that is drawn as an own thing on the page: an outline and a hard shadow, as if printed. */
+  .panel {
+    background: var(--paper);
+    border: 3px solid var(--ink);
+    border-radius: 14px;
+    box-shadow: 5px 5px 0 var(--shadow);
+  }
+
+  /* Sun rays behind the genie. */
+  .rays {
+    background: repeating-conic-gradient(from 0deg at 50% 70%, var(--yellow-paper) 0 10deg, var(--marigold) 10deg 20deg);
+  }
+
+  /* The tail points to the speaker. It is a rotated square that covers a piece of the outline. */
+  .bubble {
+    position: relative;
+    border: 3px solid var(--ink);
+    border-radius: 20px;
+    box-shadow: 4px 4px 0 var(--shadow);
+  }
+
+  .bubble::after {
+    content: "";
+    position: absolute;
+    width: 14px;
+    height: 14px;
+    background: inherit;
+    border: solid var(--ink);
+    border-width: 0 0 3px 3px;
+  }
+
+  .bubble-left::after {
+    top: min(22px, calc(50% - 7px));
+    left: -10px;
+    transform: rotate(45deg);
+  }
+
+  .bubble-right::after {
+    top: min(22px, calc(50% - 7px));
+    right: -10px;
+    transform: rotate(-135deg);
+  }
+
+  .bubble-down::after {
+    bottom: -10px;
+    left: 48px;
+    transform: rotate(-45deg);
+  }
+
+  /* A key that goes down when it is pressed. */
+  .key {
+    border: 3px solid var(--ink);
+    border-radius: 12px;
+    box-shadow: 3px 3px 0 var(--shadow);
+  }
+
+  .key:enabled:active,
+  a.key:active {
+    transform: translate(3px, 3px);
+    box-shadow: none;
+  }
+
+  .key:disabled {
+    box-shadow: none;
+  }
 }
 
+/* Bangers leans to the right and has no lowercase letters, so it needs some air. */
+.font-display {
+  letter-spacing: 0.03em;
+}
+
+/* A bill changes the paper and rule colours for everything inside it. */
 .bill-yellow {
   --paper: var(--yellow-paper);
   --rule: var(--yellow-rule);
@@ -136,6 +207,10 @@
   .waiting {
     animation: waiting 1.2s ease-in-out infinite;
   }
+
+  .floating {
+    animation: floating 3s ease-in-out infinite;
+  }
 }
 
 @keyframes rise {
@@ -147,5 +222,11 @@
 @keyframes waiting {
   50% {
     opacity: 0.35;
+  }
+}
+
+@keyframes floating {
+  50% {
+    transform: translateY(-8px);
   }
 }

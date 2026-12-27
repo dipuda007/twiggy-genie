@@ -8,7 +8,7 @@ export default async function NotFound() {
   return (
     <>
       <SiteHeader signedIn={signedIn} />
-      <PageShell title="There is no page here" intro="The address may be mistyped, or the page may have moved.">
+      <PageShell bare title="There is no page here" intro="The address may be mistyped, or the page may have moved.">
         <ButtonLink href="/">{signedIn ? "Go to the chat" : "Go to the home page"}</ButtonLink>
       </PageShell>
     </>

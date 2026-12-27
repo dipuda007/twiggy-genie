@@ -30,11 +30,11 @@ export function AttackRunner() {
         {running ? "Attacking the server" : results.length > 0 ? "Attack again" : "Run the attacks"}
       </Button>
       {error && <ErrorBox>{error}</ErrorBox>}
-      <p role="status" className="font-display text-2xl">
+      <p role="status" className="font-display text-4xl">
         {results.length > 0 && !running && `${stopped} of ${results.length} attacks stopped`}
       </p>
       {results.length > 0 && (
-        <ol className="border-t-2 border-ink">
+        <ol className="space-y-5">
           {results.map((result) => (
             <AttackRow key={result.title} result={result} />
           ))}
@@ -46,19 +46,19 @@ export function AttackRunner() {
 
 function AttackRow({ result: { title, story, tool, args, stopped, answer } }: { result: AttackResult }) {
   return (
-    <li className="space-y-3 border-b border-rule py-5">
+    <li className="panel space-y-3 p-4 sm:p-5">
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-        <h2 className="text-lg font-semibold">{title}</h2>
+        <h2 className="font-display text-2xl">{title}</h2>
         <p className={`flex items-center gap-1.5 font-semibold ${stopped ? "" : "text-chilli"}`}>
           <Icon name={stopped ? "check" : "close"} className={`size-4 self-center ${stopped ? "text-veg" : ""}`} />
           {stopped ? "Stopped" : "Got through"}
         </p>
       </div>
       <p>{story}</p>
-      <pre className="overflow-x-auto bg-paper p-3 text-sm whitespace-pre-wrap wrap-anywhere">
+      <pre className="overflow-x-auto rounded-lg bg-counter p-3 text-sm whitespace-pre-wrap wrap-anywhere">
         {tool} {JSON.stringify(args)}
       </pre>
-      <p className="border-l-4 border-rule pl-3 text-ink-soft">{answer}</p>
+      <p className="bubble bubble-left ml-3 bg-paper px-4 py-2">{answer}</p>
     </li>
   );
 }

@@ -6,7 +6,7 @@ export const metadata: Metadata = { title: "Orders" };
 
 export default function OrdersPage() {
   return (
-    <PageShell title="Your orders">
+    <PageShell bare title="Your orders">
       <OrderHistory />
     </PageShell>
   );

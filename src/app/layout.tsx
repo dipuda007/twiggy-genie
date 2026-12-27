@@ -1,9 +1,9 @@
 import type { Metadata, Viewport } from "next";
-import { Anek_Latin, Rozha_One } from "next/font/google";
+import { Anek_Latin, Bangers } from "next/font/google";
 import "./globals.css";
 
 const anek = Anek_Latin({ subsets: ["latin"], variable: "--font-anek" });
-const rozha = Rozha_One({ subsets: ["latin"], weight: "400", variable: "--font-rozha" });
+const bangers = Bangers({ subsets: ["latin"], weight: "400", variable: "--font-bangers" });
 
 export const metadata: Metadata = {
   title: { default: "Twiggy Genie", template: "%s | Twiggy Genie" },
@@ -15,14 +15,14 @@ export const viewport: Viewport = {
   // On phones the page shrinks when the keyboard opens, so the message box stays in view.
   interactiveWidget: "resizes-content",
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#0c4b3a" },
-    { media: "(prefers-color-scheme: dark)", color: "#0a3428" },
+    { media: "(prefers-color-scheme: light)", color: "#c4221a" },
+    { media: "(prefers-color-scheme: dark)", color: "#a51b14" },
   ],
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en-IN" className={`${anek.variable} ${rozha.variable}`}>
+    <html lang="en-IN" className={`${anek.variable} ${bangers.variable}`}>
       <body>{children}</body>
     </html>
   );

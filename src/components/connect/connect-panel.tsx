@@ -83,7 +83,7 @@ export function ConnectPanel() {
           <Button type="submit">Create token</Button>
         </form>
         {created && (
-          <div role="status" className="border-l-4 border-marigold bg-paper p-4">
+          <div role="status" className="bill-yellow rounded-xl border-3 border-ink bg-paper p-4">
             <p className="mb-3 font-semibold">Copy this token now. We keep only a hash, so it cannot be shown again.</p>
             <CopyBlock label="access token" text={created.token} />
           </div>

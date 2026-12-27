@@ -83,7 +83,7 @@ export function GenieApp() {
           </Composer>
         </div>
       </section>
-      <aside aria-label="Cart" className="hidden min-h-0 overflow-y-auto border-l border-rule p-5 lg:block">
+      <aside aria-label="Cart" className="hidden min-h-0 overflow-y-auto border-l-3 border-ink p-5 lg:block">
         <CartPanel {...cartProps} onSend={send} />
       </aside>
     </main>

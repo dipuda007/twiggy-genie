@@ -40,7 +40,7 @@ export function EntryView({ entry, pendingId, replying, onSend, onChangeOrder, o
     case "order":
       return <OrderCard order={entry.order} onChange={onOrder} />;
     case "note":
-      return <p className="border-l-4 border-marigold pl-3 font-semibold">{entry.text}</p>;
+      return <p className="rounded-xl border-3 border-ink bg-marigold px-4 py-2 font-semibold text-on-marigold">{entry.text}</p>;
     case "error":
       return (
         <ErrorBox>
@@ -59,7 +59,7 @@ export function EntryView({ entry, pendingId, replying, onSend, onChangeOrder, o
 
 function UserMessage({ text }: { text: string }) {
   return (
-    <div className="ml-auto w-fit max-w-[85%] bg-band px-4 py-2.5 whitespace-pre-wrap text-on-band wrap-anywhere">
+    <div className="bubble bubble-right mr-2 ml-auto w-fit max-w-[85%] bg-marigold px-4 py-2.5 font-medium whitespace-pre-wrap text-on-marigold wrap-anywhere">
       <span className="sr-only">You said: </span>
       {text}
     </div>
@@ -67,13 +67,17 @@ function UserMessage({ text }: { text: string }) {
 }
 
 function Reply({ entry }: { entry: MessageEntry }) {
+  if (!entry.content && entry.trace.length === 0) return null;
   return (
-    <div>
-      {entry.trace.length > 0 && <ToolTrace steps={entry.trace} />}
-      <Markdown text={entry.content} />
-      {entry.content && entry.engine && (
-        <p className="mt-1.5 text-sm text-ink-soft">Answered by {engineName(entry.engine)}</p>
-      )}
+    <div className="flex items-start gap-4">
+      <img src="/icon.svg" alt="" width={44} height={44} className="hidden sm:block" />
+      <div className="bubble bubble-left ml-2 min-w-0 bg-paper px-4 py-3 sm:ml-0">
+        {entry.trace.length > 0 && <ToolTrace steps={entry.trace} />}
+        <Markdown text={entry.content} />
+        {entry.content && entry.engine && (
+          <p className="mt-1.5 text-sm text-ink-soft">Answered by {engineName(entry.engine)}</p>
+        )}
+      </div>
     </div>
   );
 }

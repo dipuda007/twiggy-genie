@@ -51,7 +51,7 @@ export function OrderDetails({ order }: { order: OrderView }) {
 function StatusStamp({ order }: { order: OrderView }) {
   const colour = order.status === "CANCELLED" ? "border-chilli text-chilli" : "border-veg text-veg";
   return (
-    <span className={`inline-block -rotate-3 border-2 px-2 py-0.5 text-base font-bold ${colour}`}>
+    <span className={`inline-block -rotate-3 rounded-lg border-3 px-2 py-0.5 text-base font-bold ${colour}`}>
       {STATUS_LABELS[order.status]}
     </span>
   );

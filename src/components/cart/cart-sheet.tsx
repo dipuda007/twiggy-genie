@@ -19,7 +19,7 @@ export function CartSheet({ cart, children }: { cart: CartView | null; children:
       <button
         type="button"
         onClick={() => dialog.current?.showModal()}
-        className="bill bill-yellow flex min-h-12 w-full items-center justify-between gap-3 px-4 pt-3 pb-2 text-left text-ink"
+        className="key bill-yellow flex min-h-12 w-full items-center justify-between gap-3 bg-paper px-4 text-left text-ink"
       >
         <span className="font-semibold">{summary(cart)}</span>
         <span className="underline underline-offset-4">Open cart</span>
@@ -31,7 +31,7 @@ export function CartSheet({ cart, children }: { cart: CartView | null; children:
         // A click on the dialog element itself, not its content, is a click on the backdrop.
         onClick={(event) => event.target === event.currentTarget && close()}
       >
-        <div className="overflow-y-auto bg-counter p-3">
+        <div className="overflow-y-auto rounded-t-2xl border-t-3 border-ink bg-counter p-3 pb-5">
           <div className="mb-2 flex justify-end">
             <button type="button" onClick={close} aria-label="Close cart" className="grid size-11 place-items-center">
               <Icon name="close" />

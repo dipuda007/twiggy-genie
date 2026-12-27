@@ -56,7 +56,7 @@ export function ConfirmCard({ entry, active, replying, onConfirm, onChange }: Pr
 function WhyTwice({ entry: { pending } }: { entry: ConfirmEntry }) {
   const limit = pending.cart.budget;
   return (
-    <div className="mb-3 border-l-4 border-chilli pl-3">
+    <div className="mb-3 rounded-lg border-2 border-ink px-3 py-2">
       <p className="font-semibold">Nothing is ordered yet. We ask twice because:</p>
       <ul className="list-disc pl-5">
         {pending.reasons.includes("ABOVE_2000") && <li>the total is above {rupees(HIGH_VALUE_LIMIT)}</li>}

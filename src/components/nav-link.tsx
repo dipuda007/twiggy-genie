@@ -10,7 +10,7 @@ export function NavLink({ href, className, children }: { href: string; className
     <Link
       href={href}
       aria-current={current ? "page" : undefined}
-      className={`${className} underline-offset-8 hover:underline aria-[current=page]:text-marigold aria-[current=page]:underline`}
+      className={`${className} underline-offset-8 hover:underline decoration-marigold decoration-4 aria-[current=page]:underline`}
     >
       {children}
     </Link>

@@ -13,9 +13,9 @@ const STEPS = [
 export function OwnAssistant() {
   const url = `${useBrowserValue(() => window.location.origin, "")}/mcp`;
   return (
-    <section id="assistant" className="mx-auto max-w-6xl px-4 py-12 sm:px-6">
-      <h2 className="font-display text-3xl sm:text-4xl">Order from your own assistant</h2>
-      <div className="mt-6 grid gap-6 lg:grid-cols-[1.1fr_1fr] lg:gap-16">
+    <section id="assistant" className="mx-auto max-w-6xl px-4 pt-14 sm:px-6">
+      <h2 className="font-display text-4xl sm:text-5xl">Order from your own assistant</h2>
+      <div className="panel mt-5 grid gap-6 p-5 sm:p-7 lg:grid-cols-[1.1fr_1fr] lg:gap-16">
         <div className="max-w-prose space-y-4 text-lg">
           <p>
             Claude, Cursor and other MCP clients can use the same tools as the chat on this site. The server makes the checks,

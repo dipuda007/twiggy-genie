@@ -31,7 +31,7 @@ export function ConsentForm({ request, user, fields }: { request: AuthRequest; u
         <strong className="wrap-anywhere">{user.name}</strong>
         {!user.email.endsWith("@guest.invalid") && <span className="wrap-anywhere"> ({user.email})</span>}.
       </p>
-      <div className="border-t-2 border-ink pt-4">
+      <div className="border-t-3 border-ink pt-4">
         <h2 className="font-display text-2xl">It will be able to</h2>
         <ul className="mt-2 list-disc space-y-1 pl-5">
           {CAN.map((ability) => (
@@ -52,7 +52,7 @@ export function ConsentForm({ request, user, fields }: { request: AuthRequest; u
         </fieldset>
         <p className="mt-5">It cannot see your password or change your profile. Your food rules are checked on every order.</p>
       </div>
-      <div className="border-l-4 border-marigold bg-paper p-4">
+      <div className="bill-yellow rounded-xl border-3 border-ink bg-paper p-4">
         <p>
           Next you go to{" "}
           <strong className="wrap-anywhere">

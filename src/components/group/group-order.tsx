@@ -40,6 +40,7 @@ export function GroupOrder({ code }: { code: string }) {
   const chosen = new Map(me.items.map((item) => [item.dish_id, item.quantity]));
   return (
     <PageShell
+      bare
       title={restaurant?.name ?? "Group order"}
       intro={`Hi ${me.name}. Add what you would like. ${host} sees it right away and places the order for everyone.`}
     >
@@ -85,6 +86,7 @@ function Ended({ group: { host, restaurant, order, me } }: { group: GroupView })
   const cancelled = order.status === "CANCELLED";
   return (
     <PageShell
+      bare
       title={cancelled ? "The order was cancelled" : `${host} placed the order`}
       intro={cancelled ? undefined : `${restaurant?.name} delivers everything to ${host}, in about ${order.eta_minutes} minutes from the time of the order.`}
     >

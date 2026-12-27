@@ -4,7 +4,7 @@ import type { ComponentProps, ReactNode } from "react";
 import { useFieldProblem } from "./form";
 
 const CONTROL =
-  "min-h-11 w-full rounded-sm border-2 border-ink-soft bg-paper px-3 text-base text-ink placeholder:text-ink-soft aria-invalid:border-chilli";
+  "min-h-11 w-full rounded-lg border-2 border-ink bg-paper px-3 text-base text-ink placeholder:text-ink-soft aria-invalid:border-chilli";
 
 type LabelProps = { label: string; hint?: string };
 

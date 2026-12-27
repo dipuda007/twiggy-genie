@@ -11,8 +11,9 @@ export default async function SafetyPage() {
     <>
       <SiteHeader signedIn={(await currentUser()) !== null} />
       <PageShell
+        bare
         title="Try to break it"
-        intro="An AI assistant can make mistakes, or be tricked by a text it reads. So the rules are kept by the server. Press the button to attack it: nine forbidden things are tried on the real MCP tools, each with a new throwaway account."
+        intro="An AI assistant can make mistakes, or be tricked by a text it reads. So the rules are kept by the server. Press the button to attack it: ten forbidden things are tried on the real MCP tools, each with a new throwaway account."
       >
         <AttackRunner />
       </PageShell>

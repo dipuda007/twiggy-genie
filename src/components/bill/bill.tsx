@@ -10,10 +10,10 @@ type BillProps = {
   children: ReactNode;
 };
 
-/** A sheet from the cash memo book. The colour says which copy it is. */
+/** The colour of the paper says what the bill is for: yellow is the cart, white asks for a yes, pink for a second one. */
 export function Bill({ copy, title, side, children }: BillProps) {
   return (
-    <article className={`bill ${COPIES[copy]} px-4 pt-6 pb-4 text-ink sm:px-5`}>
+    <article className={`panel ${COPIES[copy]} px-4 pt-4 pb-4 text-ink sm:px-5`}>
       <header className="mb-3 flex items-baseline justify-between gap-3">
         <h2 className="font-display text-2xl leading-tight">{title}</h2>
         {side && <div className="shrink-0 text-sm text-ink-soft">{side}</div>}

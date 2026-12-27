@@ -2,12 +2,12 @@ import Link from "next/link";
 import type { ComponentProps } from "react";
 
 const BASE =
-  "inline-flex min-h-11 items-center justify-center gap-2 rounded-sm px-4 text-base font-semibold disabled:opacity-50 disabled:cursor-not-allowed";
+  "inline-flex min-h-11 items-center justify-center gap-2 px-4 text-base font-bold disabled:opacity-50 disabled:cursor-not-allowed";
 
 const LOOKS = {
-  solid: "bg-action text-on-action hover:brightness-110",
-  outline: "border-2 border-action text-action hover:bg-action/10",
-  danger: "border-2 border-chilli text-chilli hover:bg-chilli/10",
+  solid: "key bg-marigold text-on-marigold hover:brightness-105",
+  outline: "key bg-paper text-ink hover:bg-counter",
+  danger: "key bg-paper text-chilli hover:bg-counter",
   plain: "text-ink underline decoration-rule decoration-2 underline-offset-4 hover:decoration-ink",
 } as const;
 
