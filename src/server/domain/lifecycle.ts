@@ -27,6 +27,15 @@ export function isFinal(status: OrderStatus): boolean {
   return status === "DELIVERED" || status === "CANCELLED";
 }
 
+/** How much of the way the rider has done, from 0 to 1. Only a delivered order is at 1, whatever the browser's clock says. */
+export function rideProgress(order: { status: OrderStatus; timeline: Array<{ status: OrderStatus; at: string }> }, now: number): number {
+  if (order.status === "DELIVERED") return 1;
+  const left = order.timeline.find((event) => event.status === "OUT_FOR_DELIVERY");
+  if (!left) return 0;
+  const ride = (TIMELINE.DELIVERED - TIMELINE.OUT_FOR_DELIVERY) * 1000;
+  return Math.min(0.97, Math.max(0, (now - Date.parse(left.at)) / ride));
+}
+
 interface Transition {
   status: ActiveStatus;
   at: Date;

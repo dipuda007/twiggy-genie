@@ -8,6 +8,7 @@ import { Bill, BillFacts } from "../bill/bill";
 import { BillTable } from "../bill/bill-table";
 import { CancelOrder } from "./cancel-order";
 import { OrderSteps } from "./order-steps";
+import { RideMap } from "./ride-map";
 
 type Props = { order: OrderView; onChange: (order: OrderView) => void };
 
@@ -18,6 +19,7 @@ export function OrderCard({ order, onChange }: Props) {
   return (
     <Bill copy="white" title={order.restaurant.name} side={<StatusStamp order={order} />}>
       <OrderDetails order={order} />
+      <RideMap order={order} />
       {lost && (
         <p className="mt-3 font-semibold text-chilli">Live updates stopped. Reload the page to see the latest status.</p>
       )}

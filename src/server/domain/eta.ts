@@ -17,8 +17,12 @@ export function haversineKm(a: Point, b: Point): number {
   return 2 * 6371 * Math.asin(Math.sqrt(h));
 }
 
+export function roadKm(from: Point, to: Point): number {
+  return haversineKm(from, to) * ROAD_FACTOR;
+}
+
 export function travelMinutes(from: Point, to: Point): number {
-  return Math.ceil(((haversineKm(from, to) * ROAD_FACTOR) / RIDER_KMPH) * 60);
+  return Math.ceil((roadKm(from, to) / RIDER_KMPH) * 60);
 }
 
 /** Dishes are cooked in parallel, so an order takes as long as its slowest dish. */

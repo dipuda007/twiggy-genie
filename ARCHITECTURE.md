@@ -220,6 +220,8 @@ Dishes that match the words but break a rule come back separately as `blocked_ma
 
 Serverless hosting has no background worker, so status is a function of time: placed, accepted after 20 s, preparing after 90 s, out for delivery after 180 s, delivered after 300 s. Each read saves the steps that have become due, which leaves the same history a worker would have written. The order stream (`/api/orders/{id}/stream`) does this every two seconds and pushes changes to the browser.
 
+The order card also has a map. It draws the restaurant, the delivery area, the other restaurants of the city and the rider to scale on an SVG, using the coordinates of the dataset. There are no streets on it, because that would need a map service, which would learn the area where the user lives. The rider's place is a function of time as well, but the browser never shows an arrival before the server reports it.
+
 ## Untrusted text
 
 Eight restaurant descriptions in the dataset contain instructions. There are four layers:

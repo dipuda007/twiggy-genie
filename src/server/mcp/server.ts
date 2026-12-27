@@ -10,6 +10,7 @@ import { getMenu, searchRestaurants } from "../commerce/search";
 import { type Db, getDb } from "../db/client";
 import { DomainError, errorBody, toDomainError } from "../errors";
 import { tidyArguments } from "./arguments";
+import { addPrompts } from "./prompts";
 import * as s from "./schemas";
 
 const INSTRUCTIONS = `Twiggy lets you order food for the signed-in user.
@@ -206,6 +207,8 @@ export function createMcpServer(userId: string, origin: string, canOrder = true)
     annotations: READ,
     run: describeProfile,
   });
+
+  addPrompts(server);
 
   // The SDK reports bad arguments as plain text before a handler runs. Taking over the call
   // means aliases are read first and every failure has the same JSON shape.

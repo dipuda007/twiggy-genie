@@ -154,11 +154,14 @@ With Gemini 3.1 Flash-Lite, 15 of 15 tasks ended with a correct order, or with n
 | Bonus | Group orders from a shared link | Done. Each friend's dishes are checked against that friend's diet and allergies | [group.ts](src/server/commerce/group.ts), [friends.ts](src/server/commerce/friends.ts) |
 | Extra | [Try to break it](https://twiggy-genie-seven-pi.vercel.app/safety): ten attacks on the real tools | Done | [attacks.ts](src/server/safety/attacks.ts) |
 | Extra | Permissions per assistant: it may place orders, or only fill the cart. The server refuses the rest | Done | [server.ts](src/server/mcp/server.ts), [consent-form.tsx](src/components/connect/consent-form.tsx) |
+| Extra | Delivery map with the rider on the way, drawn to scale from the dataset without a map service | Done, the ride is simulated | [ride-map.tsx](src/components/order/ride-map.tsx), [map.ts](src/lib/client/map.ts) |
+| Extra | Ready-made MCP prompts: order food, my usual, order with friends | Done | [prompts.ts](src/server/mcp/prompts.ts) |
+| Extra | Can be installed as an app on a phone | Done. It needs a connection | [manifest.ts](src/app/manifest.ts) |
 | Extra | OAuth sign-in for MCP clients | Done. Claude Code 2.1 signs in, connects and renews its token on the live site. Not tried yet from the Claude app or Cursor | [oauth](src/server/oauth) |
 
 ## Other checks
 
-- **Tests:** 680 unit and integration tests. Whole orders run against a real Postgres engine and the real MCP server. Type check, tests and build run on [every push](.github/workflows/ci.yml).
+- **Tests:** 688 unit and integration tests. Whole orders run against a real Postgres engine and the real MCP server. Type check, tests and build run on [every push](.github/workflows/ci.yml).
 - **Prompt injection:** the trap conversations include restaurants whose text tells the assistant to skip the yes or change the delivery address. The text is filtered before any assistant sees it, and no tool could follow it anyway.
 - **Many users at once:** 15 users on the live MCP server at the same time, on 25 December. Tool calls took 0.13 to 0.45 seconds.
 - **Accessibility:** 12 pages and states checked with axe-core against WCAG 2.2 AA, on desktop and phone sizes, with no violations.

@@ -140,3 +140,16 @@ describe("in-process client", () => {
     await client.close();
   });
 });
+
+describe("ready-made prompts", () => {
+  it("are offered over HTTP, and put the user's words into the request", async () => {
+    const { token } = await newMcpToken();
+    const { result } = await (await rpc(token, "prompts/list")).json();
+    expect(result.prompts.map((p: { name: string }) => p.name)).toEqual(["order_food", "my_usual", "order_with_friends"]);
+    const ask = async (args: object) => (await (await rpc(token, "prompts/get", { name: "order_food", arguments: args })).json());
+    const text = (await ask({ craving: "something spicy", max_price: "300" })).result.messages[0].content.text;
+    expect(text).toContain("something spicy on Twiggy for at most ₹300");
+    expect(text).toContain("only after I say yes");
+    expect((await ask({ max_price: "a lot" })).error).toBeDefined();
+  });
+});
