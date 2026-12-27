@@ -1,8 +1,17 @@
 # Twiggy Genie
 
+[![CI](https://github.com/dipuda007/twiggy-genie/actions/workflows/ci.yml/badge.svg)](https://github.com/dipuda007/twiggy-genie/actions/workflows/ci.yml)
+
 Order food from any AI assistant, over MCP.
 
 **Live: https://twiggy-genie-seven-pi.vercel.app** (MCP endpoint: `https://twiggy-genie-seven-pi.vercel.app/mcp`)
+
+<p>
+  <img src="docs/chat.png" width="66%" alt="The chat. 'Something spicy under 300 in 30 minutes' led to four tool calls and a bill for one Mysore Masala Dosa, ₹272, that waits for a yes. The cart beside it shows the rules: vegetarian, no peanut.">
+  <img src="docs/peanut.png" width="29%" alt="The same chat on a phone, for a user with a peanut allergy. Bhel Puri is refused because it contains peanut, and Pani Puri is offered instead.">
+</p>
+
+Both pictures are from the live site. Every reply shows the tool calls behind it, and nothing is ordered before a yes.
 
 The project has three parts:
 
@@ -22,7 +31,7 @@ There is also a shared test login: `demo@twiggy.example` with the password `twig
 
 Things to try in the chat:
 
-- `something spicy under 300 in 30 minutes`, then `make it two`, then `yes`
+- `something spicy under 300 in 30 minutes`, then `make it less spicy`, then `make it two`, then `yes`
 - `bhel puri` in the demo account. It contains peanut, so it is refused with the reason.
 - `12 plates of masala dosa`. Above ₹2,000 you have to say yes twice.
 - `mujhe kuch meetha chahiye 150 se kam`
@@ -114,6 +123,8 @@ Every case with its messages, replies and tool calls is in [evals/results](evals
 
 There were three full Gemini runs: 73 of 77 on 23 December, 75 on 24 December and 76 on 25 December. Between the last two, the judge also learned to accept "contain egg" as a reason, next to "contains egg". The one failure of the last run was "make it less spicy": Gemini said that there was no milder dish, but there was one. Code now makes that swap, and the case passes when it is replayed. The table shows the run before this fix, because the free key allows 500 requests a day and a full run needs half of them.
 
+A fourth run, on 26 December, was stopped after 75 of the 77 conversations. 74 had passed, that swap among them. The failure was "make it two" with an empty cart: the reply said that the cart was empty but asked nothing. Code now adds the question.
+
 **One failure and what changed.** For "paneer butter masala" with a dairy allergy, Gemini refused correctly but then only asked "would you like something else?". The search result named the blocked dish and no allowed one. Now `search_restaurants` also returns the nearest allowed dishes, so any assistant can offer one at once. [ARCHITECTURE.md](ARCHITECTURE.md#what-testing-changed) lists the other failures.
 
 ### An outside assistant
@@ -124,22 +135,31 @@ With Gemini 3.1 Flash-Lite, 15 of 15 tasks ended with a correct order, or with n
 
 ## Feature status
 
-| | Feature | Status |
-| --- | --- | --- |
-| M1 | Sign up, log in, profile with address, diet, allergens, budget | Done |
-| M2 | Search filters, ETA, carts, order lifecycle, closed restaurants | Done |
-| M3 | MCP server with typed schemas, per-user auth, confirmation ids | Done |
-| M4 | Multi-turn ordering, one clarifying question, preview then yes | Done |
-| M5 | Guardrails in code | Done |
-| M6 | Eval script and results | Done |
-| G1 | Streaming replies with a tool-call trace | Done |
-| G2 | "My usual" from past orders | Done |
-| G3 | Live order status pushed into the chat (SSE) | Done |
-| Bonus | Voice in and out, using the browser's speech features | Done |
-| Bonus | Hinglish | Done |
-| Bonus | Suggestions by time of day | Done |
-| Bonus | Group orders from a shared link | Done. Each friend's dishes are checked against that friend's diet and allergies |
-| Extra | OAuth sign-in for MCP clients | Done. Claude Code 2.1 signs in, connects and renews its token on the live site. Not tried yet from the Claude app or Cursor |
+| | Feature | Status | In the code |
+| --- | --- | --- | --- |
+| M1 | Sign up, log in, profile with address, diet, allergens, budget | Done | [auth](src/server/auth), [profile.ts](src/server/commerce/profile.ts) |
+| M2 | Search filters, ETA, carts, order lifecycle, closed restaurants | Done | [commerce](src/server/commerce), [lifecycle.ts](src/server/domain/lifecycle.ts) |
+| M3 | MCP server with typed schemas, per-user auth, confirmation ids | Done | [mcp](src/server/mcp), [checkout.ts](src/server/commerce/checkout.ts) |
+| M4 | Multi-turn ordering, one clarifying question, preview then yes | Done | [policy.ts](src/server/agent/policy.ts), [genie.ts](src/server/agent/genie.ts) |
+| M5 | Guardrails in code | Done | [guards.ts](src/server/domain/guards.ts), [sanitize.ts](src/server/domain/sanitize.ts), [gate.ts](src/server/agent/gate.ts) |
+| M6 | Eval script and results | Done | [evals](evals), [results](evals/results) |
+| G1 | Streaming replies with a tool-call trace | Done | [chat-stream.ts](src/server/agent/chat-stream.ts), [tool-trace.tsx](src/components/chat/tool-trace.tsx) |
+| G2 | "My usual" from past orders | Done | [rules/index.ts](src/server/agent/rules/index.ts) |
+| G3 | Live order status pushed into the chat (SSE) | Done | [orders/[id]/stream](src/app/api/orders/%5Bid%5D/stream/route.ts) |
+| Bonus | Voice in and out, using the browser's speech features | Done | [voice-controls.tsx](src/components/chat/voice-controls.tsx) |
+| Bonus | Hinglish | Done | [reader](src/server/agent/reader) |
+| Bonus | Suggestions by time of day | Done | [suggestions.tsx](src/components/cart/suggestions.tsx) |
+| Bonus | Group orders from a shared link | Done. Each friend's dishes are checked against that friend's diet and allergies | [group.ts](src/server/commerce/group.ts), [friends.ts](src/server/commerce/friends.ts) |
+| Extra | OAuth sign-in for MCP clients | Done. Claude Code 2.1 signs in, connects and renews its token on the live site. Not tried yet from the Claude app or Cursor | [oauth](src/server/oauth) |
+
+## Other checks
+
+- **Tests:** 679 unit and integration tests. Whole orders run against a real Postgres engine and the real MCP server. Type check, tests and build run on [every push](.github/workflows/ci.yml).
+- **Prompt injection:** the trap conversations include restaurants whose text tells the assistant to skip the yes or change the delivery address. The text is filtered before any assistant sees it, and no tool could follow it anyway.
+- **Many users at once:** 15 users on the live MCP server at the same time, on 25 December. Tool calls took 0.13 to 0.45 seconds.
+- **Accessibility:** 12 pages and states checked with axe-core against WCAG 2.2 AA, on desktop and phone sizes, with no violations.
+- **When Gemini fails:** a second model is asked, then the built-in rules engine finishes the order.
+- **Double clicks:** the same confirmation id sent three times at once gives one order ([checkout.test.ts](tests/checkout.test.ts)).
 
 ## Known limits
 
@@ -161,5 +181,7 @@ AI tools are allowed in this round. This is what was used.
 | 23 Dec | Claude Code (Claude Opus 5.6) | Wrote group orders and the OAuth sign-in, ran the evals with Gemini and fixed what they found, and compared the features with other public entries |
 | 24 Dec | Claude Code (Claude Opus 5.6) | Ran the second Gemini eval, wrote the test with an outside assistant, and fixed what both found |
 | 25 Dec | Claude Code (Claude Opus 5.6) | Made replies faster and search answers clearer, ran the third Gemini eval, and fixed what it found |
+| 26 Dec | Claude Code (Claude Opus 5.6) | Repeated the evals on the new code, and fixed a suggestion that did not work in every city |
+| 27 Dec | Claude Code (Claude Opus 5.6) | Fixed the failure of the last eval, compared this README with other public entries, and added the pictures and the code links |
 
 Genie itself uses the language model named in the chat window.
