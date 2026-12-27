@@ -210,6 +210,14 @@ it("suggests real places when the model only says that one does not exist", asyn
   expect((await chat.cart()).item_count).toBe(0);
 });
 
+it("asks the question itself when the model only states a fact", async () => {
+  fakeModel([{ text: "Your cart is currently empty." }]);
+  const chat = await startChat({ city: "Mumbai" }, [provider("one")]);
+  const turn = await chat.say("make it two");
+  expect(turn.text).toBe("Your cart is currently empty.\n\n2 of what?");
+  expect(turn.state.asked).toBe(true);
+});
+
 describe("food that nobody in the city sells", () => {
   it.each([{ cuisine: "Desserts", max_price: 150 }, { query: "dessert" }, { query: "gulab jamun", max_price: 150 }])("ends the turn after one search: %o", async (args) => {
     const requests = fakeModel([{ calls: [{ name: "search_restaurants", args }] }, { calls: [{ name: "search_restaurants", args: { query: "sweet" } }] }]);

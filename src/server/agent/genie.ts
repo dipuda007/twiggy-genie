@@ -176,6 +176,11 @@ export async function runTurn(input: TurnInput): Promise<TurnResult> {
         const helps = said.includes("?") && (offersADish || parsed.request.restaurant !== null);
         const isDeadEnd = decision.kind === "act" && parsed.intent === "order" && !helps;
         if (!said || isDeadEnd) return null;
+        // "Your cart is empty." leaves the user with nothing to answer, so code adds the question.
+        if (decision.kind === "ask" && !parsed.question && !parsed.smallTalk && !said.includes("?")) {
+          const { text } = questionFor(decision.reason, parsed, cart);
+          writer.paragraph(text.split(/(?<=[.!?])\s+/).filter((sentence) => sentence.endsWith("?")).join(" "));
+        }
       }
       explainChoice(said);
       return llm.answeredBy;
