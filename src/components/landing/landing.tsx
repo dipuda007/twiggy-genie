@@ -67,6 +67,11 @@ export function Landing() {
               </div>
             ))}
           </dl>
+          <p className="mt-6">
+            <ButtonLink href="/safety" look="outline">
+              Try to break it
+            </ButtonLink>
+          </p>
         </div>
       </section>
 
