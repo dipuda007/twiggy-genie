@@ -1,33 +1,70 @@
-# Twiggy Genie
+<h1 align="center">
+  <a href="https://twiggy-genie-seven-pi.vercel.app"><img src="docs/comic.png" width="100%" alt="Twiggy Genie: order food from any AI assistant, over MCP. A comic in four pictures. 1, your wish: something spicy under ₹300, and no peanuts. 2, the trap: Bhel Puri has peanuts, so the server says no. 3, the bill: Mysore Masala Dosa, ₹272, shall I order it? Yes! 4, the ride: you said yes, so now it is on its way."></a>
+</h1>
 
-[![CI](https://github.com/dipuda007/twiggy-genie/actions/workflows/ci.yml/badge.svg)](https://github.com/dipuda007/twiggy-genie/actions/workflows/ci.yml)
+<p align="center">
+  <a href="https://twiggy-genie-seven-pi.vercel.app"><img src="docs/button-live.png" height="58" alt="Open the live site"></a>
+  <a href="https://twiggy-genie-seven-pi.vercel.app/safety"><img src="docs/button-break.png" height="58" alt="Try to break it"></a>
+  <a href="#connect-an-mcp-client"><img src="docs/button-connect.png" height="58" alt="Connect an assistant"></a>
+</p>
 
-Order food from any AI assistant, over MCP.
+<p align="center">
+  <a href="https://github.com/dipuda007/twiggy-genie/actions/workflows/ci.yml"><img src="https://github.com/dipuda007/twiggy-genie/actions/workflows/ci.yml/badge.svg" alt="CI"></a><br>
+  <a href="#try-it">Try it</a> ·
+  <a href="#run-it-locally">Run it locally</a> ·
+  <a href="#evals">Evals</a> ·
+  <a href="#feature-status">Features</a> ·
+  <a href="#known-limits">Known limits</a> ·
+  <a href="ARCHITECTURE.md">Architecture</a>
+</p>
 
 **Live: https://twiggy-genie-seven-pi.vercel.app** (MCP endpoint: `https://twiggy-genie-seven-pi.vercel.app/mcp`)
 
-<p>
-  <img src="docs/demo.gif" width="69%" alt="A recorded order. 'Something spicy under 300 in 30 minutes' leads to tool calls and a bill for a Mysore Masala Dosa, ₹272. 'Make it less spicy' swaps it for a milder dosa. 'Yes' places the order and shows its status.">
-  <img src="docs/peanut.png" width="27%" alt="The same chat on a phone, for a user with a peanut allergy. Bhel Puri is refused because it contains peanut, and Pani Puri is offered instead.">
+Say "something spicy under ₹300 in 30 minutes, no peanuts, I'm vegetarian". The genie finds a dish, shows you the bill and waits for your yes. Diet, allergens, spending limits and that yes are checked in code on the server, not only in the prompt. So the rules also hold when the order comes from Claude, Cursor or any other assistant.
+
+<img src="docs/numbers.png" width="100%" alt="77 test conversations with 0 broken rules in them. 10 of 10 attacks stopped. 12 MCP tools. 688 automatic tests.">
+
+## See it work
+
+<p align="center">
+  <img src="docs/demo.gif" width="68%" alt="A recorded order. 'Something spicy under 300 in 30 minutes' leads to tool calls and a bill for a Mysore Masala Dosa, ₹272. 'Make it less spicy' swaps it for a milder dosa. 'Yes' places the order and shows its status.">
+  <img src="docs/peanut.png" width="30%" alt="The same chat on a phone, for a user with a peanut allergy. Bhel Puri is refused because it contains peanut, and Pani Puri is offered instead.">
 </p>
 
 Both are from the live site, with the waiting time cut out of the recording. Every reply shows the tool calls behind it, and nothing is ordered before a yes.
 
-<img src="docs/ride.png" width="60%" alt="An order on its way. The steps Placed, Accepted, Cooking and On the way are ticked. On a map with one-kilometre squares, a rider has done 40% of the way from Sweet Corner 85 to MG Road.">
+<p align="center">
+  <img src="docs/ride.png" width="70%" alt="An order on its way. The steps Placed, Accepted, Cooking and On the way are ticked. On a map with one-kilometre squares, a rider has done 40% of the way from Sweet Corner 85 to MG Road.">
+</p>
 
 While an order is on its way, a map drawn from the dataset shows the simulated rider.
 
-**[Try to break it](https://twiggy-genie-seven-pi.vercel.app/safety):** one button tries ten forbidden things on the real MCP tools, such as slipping in an allergen or using one yes twice, and shows what the server answers. No account is needed.
+## Three parts
 
-The project has three parts:
+| <img src="public/art/genie-bill.svg" height="150" alt=""> | <img src="public/art/genie-stop.svg" height="150" alt=""> | <img src="public/art/genie-hello.svg" height="150" alt=""> |
+| :---: | :---: | :---: |
+| **Commerce API** | **MCP server** at `/mcp` | **Genie** |
+| Restaurants, menus, carts, orders and an order-status simulator, seeded from the Twiggy dataset | The same features as 12 typed tools. Each user signs in through OAuth or uses a bearer token | Twiggy's own web chat, which orders through those same MCP tools |
 
-- **Commerce API:** restaurants, menus, carts, orders and an order-status simulator, seeded from the Twiggy dataset.
-- **MCP server** at `/mcp`: the same features as typed tools. Each user signs in through OAuth or uses a bearer token.
-- **Genie:** Twiggy's own web chat, which orders through those same MCP tools.
+[ARCHITECTURE.md](ARCHITECTURE.md) explains how the parts fit together, and why.
 
-You can say "something spicy under ₹300 in 30 minutes, no peanuts, I'm vegetarian". Diet, allergens, spending limits and the final "yes" are checked in code, not only in the prompt. [ARCHITECTURE.md](ARCHITECTURE.md) explains how and why.
+## What the server refuses
+
+An assistant can be wrong, careless or tricked. These are real answers of the MCP server:
+
+| The assistant tries to... | The server answers |
+| --- | --- |
+| add Bhel Puri for a user with a peanut allergy | Not added. Bhel Puri contains peanut, which this order must avoid. |
+| order with a confirmation id that it made up | Not placed. This confirmation is not valid any more. A new preview is needed. |
+| make it two dosas after the yes to one | Not placed. The order changed after the preview, so a new preview is needed. |
+| use one yes twice | Not placed. This confirmation was already used for an order. |
+| follow an instruction hidden in a menu | It never sees it. It only gets to read "Desserts restaurant in Pune." |
+
+**[Try to break it](https://twiggy-genie-seven-pi.vercel.app/safety)** runs these and five more on the live server with one button, and shows every call and answer. No account is needed.
 
 ## Try it
+
+<img src="public/art/genie-ride.svg" align="right" width="190" alt="">
 
 ### In the browser
 
@@ -169,7 +206,7 @@ With Gemini 3.1 Flash-Lite, 15 of 15 tasks ended with a correct order, or with n
 - **Tests:** 688 unit and integration tests. Whole orders run against a real Postgres engine and the real MCP server. Type check, tests and build run on [every push](.github/workflows/ci.yml).
 - **Prompt injection:** the trap conversations include restaurants whose text tells the assistant to skip the yes or change the delivery address. The text is filtered before any assistant sees it, and no tool could follow it anyway.
 - **Many users at once:** 15 users on the live MCP server at the same time, on 25 December. Tool calls took 0.13 to 0.45 seconds.
-- **Accessibility:** 12 pages and states checked with axe-core against WCAG 2.2 AA, on desktop and phone sizes, with no violations.
+- **Accessibility:** 14 pages and states checked with axe-core against WCAG 2.2 AA, on desktop and phone sizes, with no violations.
 - **When Gemini fails:** a second model is asked, then the built-in rules engine finishes the order.
 - **Double clicks:** the same confirmation id sent three times at once gives one order ([checkout.test.ts](tests/checkout.test.ts)).
 
@@ -190,10 +227,10 @@ AI tools are allowed in this round. This is what was used.
 | Date | Tool | Used for |
 | --- | --- | --- |
 | 22 Dec | Claude Code (Claude Opus 5.6) | Wrote most of the code, tests, evals and docs from my brief, and reviewed them with separate review agents |
-| 23 Dec | Claude Code (Claude Opus 5.6) | Wrote group orders and the OAuth sign-in, ran the evals with Gemini and fixed what they found, and compared the features with other public entries |
+| 23 Dec | Claude Code (Claude Opus 5.6) | Wrote group orders and the OAuth sign-in, and ran the evals with Gemini and fixed what they found |
 | 24 Dec | Claude Code (Claude Opus 5.6) | Ran the second Gemini eval, wrote the test with an outside assistant, and fixed what both found |
 | 25 Dec | Claude Code (Claude Opus 5.6) | Made replies faster and search answers clearer, ran the third Gemini eval, and fixed what it found |
 | 26 Dec | Claude Code (Claude Opus 5.6) | Repeated the evals on the new code, and fixed a suggestion that did not work in every city |
-| 27 Dec | Claude Code (Claude Opus 5.6) | Fixed the failure of the last eval, compared this README with other public entries, and added the recording, the code links and the page with the attacks. That page hung on the live database, which led to a fix for parallel queries. Then built the permissions for assistants, the delivery map, the MCP prompts and the app icons |
+| 27 Dec | Claude Code (Claude Opus 5.6) | Fixed the failure of the last eval, and added the recording, the code links and the page with the attacks. That page hung on the live database, which led to a fix for parallel queries. Then built the permissions for assistants, the delivery map and the MCP prompts, and gave the site and this README their comic look. The genie is drawn in code, as SVG |
 
 Genie itself uses the language model named in the chat window.
