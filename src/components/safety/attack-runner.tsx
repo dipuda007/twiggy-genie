@@ -4,6 +4,7 @@ import { useState } from "react";
 import { api, errorText } from "@/lib/client/api";
 import type { AttackResult } from "@/server/safety/attacks";
 import { Button } from "../ui/button";
+import { ComicText } from "../ui/comic-text";
 import { ErrorBox } from "../ui/error-box";
 import { Icon } from "../ui/icons";
 
@@ -31,7 +32,7 @@ export function AttackRunner() {
       </Button>
       {error && <ErrorBox>{error}</ErrorBox>}
       <p role="status" className="font-display text-4xl">
-        {results.length > 0 && !running && `${stopped} of ${results.length} attacks stopped`}
+        {results.length > 0 && !running && <ComicText>{`${stopped} of ${results.length} attacks stopped`}</ComicText>}
       </p>
       {results.length > 0 && (
         <ol className="space-y-5">
