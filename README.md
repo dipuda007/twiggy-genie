@@ -7,11 +7,13 @@ Order food from any AI assistant, over MCP.
 **Live: https://twiggy-genie-seven-pi.vercel.app** (MCP endpoint: `https://twiggy-genie-seven-pi.vercel.app/mcp`)
 
 <p>
-  <img src="docs/chat.png" width="66%" alt="The chat. 'Something spicy under 300 in 30 minutes' led to four tool calls and a bill for one Mysore Masala Dosa, ₹272, that waits for a yes. The cart beside it shows the rules: vegetarian, no peanut.">
-  <img src="docs/peanut.png" width="29%" alt="The same chat on a phone, for a user with a peanut allergy. Bhel Puri is refused because it contains peanut, and Pani Puri is offered instead.">
+  <img src="docs/demo.gif" width="69%" alt="A recorded order. 'Something spicy under 300 in 30 minutes' leads to tool calls and a bill for a Mysore Masala Dosa, ₹272. 'Make it less spicy' swaps it for a milder dosa. 'Yes' places the order and shows its status.">
+  <img src="docs/peanut.png" width="27%" alt="The same chat on a phone, for a user with a peanut allergy. Bhel Puri is refused because it contains peanut, and Pani Puri is offered instead.">
 </p>
 
-Both pictures are from the live site. Every reply shows the tool calls behind it, and nothing is ordered before a yes.
+Both are from the live site, with the waiting time cut out of the recording. Every reply shows the tool calls behind it, and nothing is ordered before a yes.
+
+**[Try to break it](https://twiggy-genie-seven-pi.vercel.app/safety):** one button tries nine forbidden things on the real MCP tools, such as slipping in an allergen or using one yes twice, and shows what the server answers. No account is needed.
 
 The project has three parts:
 
@@ -150,11 +152,12 @@ With Gemini 3.1 Flash-Lite, 15 of 15 tasks ended with a correct order, or with n
 | Bonus | Hinglish | Done | [reader](src/server/agent/reader) |
 | Bonus | Suggestions by time of day | Done | [suggestions.tsx](src/components/cart/suggestions.tsx) |
 | Bonus | Group orders from a shared link | Done. Each friend's dishes are checked against that friend's diet and allergies | [group.ts](src/server/commerce/group.ts), [friends.ts](src/server/commerce/friends.ts) |
+| Extra | [Try to break it](https://twiggy-genie-seven-pi.vercel.app/safety): nine attacks on the real tools | Done | [attacks.ts](src/server/safety/attacks.ts) |
 | Extra | OAuth sign-in for MCP clients | Done. Claude Code 2.1 signs in, connects and renews its token on the live site. Not tried yet from the Claude app or Cursor | [oauth](src/server/oauth) |
 
 ## Other checks
 
-- **Tests:** 679 unit and integration tests. Whole orders run against a real Postgres engine and the real MCP server. Type check, tests and build run on [every push](.github/workflows/ci.yml).
+- **Tests:** 680 unit and integration tests. Whole orders run against a real Postgres engine and the real MCP server. Type check, tests and build run on [every push](.github/workflows/ci.yml).
 - **Prompt injection:** the trap conversations include restaurants whose text tells the assistant to skip the yes or change the delivery address. The text is filtered before any assistant sees it, and no tool could follow it anyway.
 - **Many users at once:** 15 users on the live MCP server at the same time, on 25 December. Tool calls took 0.13 to 0.45 seconds.
 - **Accessibility:** 12 pages and states checked with axe-core against WCAG 2.2 AA, on desktop and phone sizes, with no violations.
@@ -182,6 +185,6 @@ AI tools are allowed in this round. This is what was used.
 | 24 Dec | Claude Code (Claude Opus 5.6) | Ran the second Gemini eval, wrote the test with an outside assistant, and fixed what both found |
 | 25 Dec | Claude Code (Claude Opus 5.6) | Made replies faster and search answers clearer, ran the third Gemini eval, and fixed what it found |
 | 26 Dec | Claude Code (Claude Opus 5.6) | Repeated the evals on the new code, and fixed a suggestion that did not work in every city |
-| 27 Dec | Claude Code (Claude Opus 5.6) | Fixed the failure of the last eval, compared this README with other public entries, and added the pictures and the code links |
+| 27 Dec | Claude Code (Claude Opus 5.6) | Fixed the failure of the last eval, compared this README with other public entries, and added the recording, the code links and the page with the attacks |
 
 Genie itself uses the language model named in the chat window.

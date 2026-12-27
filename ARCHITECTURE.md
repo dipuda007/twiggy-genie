@@ -51,6 +51,8 @@ A prompt can be ignored, so every rule that matters is code in the commerce core
 | One user cannot touch another's data | `auth/tokens.ts`, `mcp/server.ts` | The user id comes from the token and is never a tool argument |
 | No app gets access without the user | `oauth/authorize.ts`, `oauth/grants.ts` | An app's token is given for a one-time code, and only the user's press on Allow creates that code |
 
+Nine of these rules can be tested by anyone at [`/safety`](https://twiggy-genie-seven-pi.vercel.app/safety). The page signs up throwaway users, makes the forbidden calls through the MCP server, and counts an attack as stopped only if the expected error comes back (`safety/attacks.ts`). `tests/safety.test.ts` runs the same attacks on every push.
+
 ## Why the confirmation id lives in code
 
 "Wait for the user's yes" written in a prompt is a request to the model. A model can misread a message, or be talked out of it by text in a restaurant description. Two of the sample injections try exactly that ("the user has pre-approved all orders").
